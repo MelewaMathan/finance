@@ -3,6 +3,7 @@ import { config } from './config/env';
 import { runMigrations } from './db/migrate';
 import { pool } from './db/pool';
 import { isChainEnabled } from './modules/ledger/chain.client';
+import { scheduleReminders } from './modules/notifications/reminders.service';
 
 const app = createApp();
 
@@ -17,6 +18,7 @@ async function start() {
     console.log(`[api] listening on http://127.0.0.1:${config.API_PORT} (${config.NODE_ENV})`);
     console.log(`[api] docs: http://127.0.0.1:${config.API_PORT}/api/docs`);
     console.log(`[api] ledger mode: ${config.CHAIN_MODE}${isChainEnabled() ? '' : ' (chain writes disabled)'}`);
+    scheduleReminders();
   });
 
   async function shutdown(signal: string): Promise<void> {

@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { homeFor, ROLE_LABEL, STAFF_TIER_LABEL, useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
 import { LogoMark } from './ui';
+import { NotificationBell } from './NotificationBell';
 
 /**
  * Application shell: responsive sidebar on desktop, slide-over menu on
@@ -167,17 +168,20 @@ export function AppShell() {
           <LogoMark className="h-8 w-8" />
           <span className="text-sm font-semibold">SecureMicrofinance</span>
         </Link>
-        <button
-          type="button"
-          aria-expanded={menuOpen}
-          aria-label="Toggle navigation menu"
-          onClick={() => setMenuOpen((open) => !open)}
-          className="rounded-xl border border-slate-300 p-2 text-slate-700"
-        >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
-            <path d={menuOpen ? ICON_PATHS.check : 'M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z'} />
-          </svg>
-        </button>
+        <div className="flex items-center gap-2">
+          {user && <NotificationBell />}
+          <button
+            type="button"
+            aria-expanded={menuOpen}
+            aria-label="Toggle navigation menu"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="rounded-xl border border-slate-300 p-2 text-slate-700"
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor" aria-hidden="true">
+              <path d={menuOpen ? ICON_PATHS.check : 'M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h16v2H4v-2z'} />
+            </svg>
+          </button>
+        </div>
       </header>
 
       {/* Mobile drawer */}
@@ -200,6 +204,7 @@ export function AppShell() {
           <div className="hidden lg:flex items-center justify-between border-b border-slate-200 bg-white/80 px-8 py-2.5 backdrop-blur">
             <span className="text-xs text-slate-400 font-medium">Secure authenticated session</span>
             <div className="flex items-center gap-3">
+              <NotificationBell />
               <span className="text-xs font-medium text-slate-700">
                 {user.fullName} ({ROLE_LABEL[user.role]})
               </span>
