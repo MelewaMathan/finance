@@ -12,6 +12,7 @@ import {
   type RefreshIssue,
 } from './token.service';
 import { createLoginApproval } from './login-approval.service';
+import { issueOtp } from './otp.service';
 
 /**
  * Authentication service.
@@ -50,6 +51,13 @@ export interface StaffApprovalPending {
   requestId: string;
   pollToken: string;
   expiresAt: string; // ISO
+}
+
+/** Returned when a borrower login requires OTP verification. */
+export interface OtpRequired {
+  otpRequired: true;
+  otpToken: string;
+  email: string; // masked for display only
 }
 
 export interface StaffRegistrationPending {
@@ -193,7 +201,7 @@ export async function login(
   emailInput: string,
   password: string,
   context: RefreshContext & { requestId?: string },
-): Promise<AuthResult | StaffApprovalPending> {
+): Promise<AuthResult | StaffApprovalPending | OtpRequired> {
   const email = normalizeEmail(emailInput);
   const row = await queryOne<{
     id: string;
@@ -317,7 +325,15 @@ export async function login(
   }
 
   // -------------------------------------------------------------------------
-  // Borrower / Admin — issue a session immediately (unchanged behaviour).
+  // Borrower — issue an OTP instead of a session directly.
+  // -------------------------------------------------------------------------
+  if (row.role === 'borrower') {
+    const { otpToken, email: maskedEmail } = await issueOtp(row.id, row.email, row.full_name, context);
+    return { otpRequired: true, otpToken, email: maskedEmail };
+  }
+
+  // -------------------------------------------------------------------------
+  // Admin — issue a session immediately (unchanged behaviour).
   // -------------------------------------------------------------------------
   await query('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = $1', [row.id]);
   await recordAudit({
