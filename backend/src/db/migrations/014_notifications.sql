@@ -23,3 +23,4 @@ CREATE TABLE IF NOT EXISTS installment_reminders_sent (
   installment_id UUID PRIMARY KEY REFERENCES loan_installments(id) ON DELETE CASCADE,
   sent_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+

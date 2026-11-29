@@ -34,3 +34,4 @@ export async function markRead(id: string): Promise<void> {
 export async function markAllRead(): Promise<void> {
   await api('/notifications/read-all', { method: 'POST' });
 }
+

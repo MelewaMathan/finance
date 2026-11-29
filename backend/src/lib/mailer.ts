@@ -1,56 +1,30 @@
 /**
- * Email delivery service (Nodemailer).
+ * Email delivery via Resend (https://resend.com).
  *
- * Configure via environment variables:
- *   SMTP_HOST    – e.g. smtp.gmail.com
- *   SMTP_PORT    – 465 (SSL) or 587 (STARTTLS)
- *   SMTP_SECURE  – 'true' for port 465, 'false' for STARTTLS
- *   SMTP_USER    – sender address / login
- *   SMTP_PASS    – app password / API key
- *   SMTP_FROM    – "Display Name <addr@example.com>"
+ * Set ONE environment variable:
+ *   RESEND_API_KEY=re_xxxxxxxxxxxxxxxxxxxx
  *
- * When SMTP_HOST is not set the mailer falls back to Nodemailer's built-in
- * Ethereal test account and logs a preview URL — no real mail is sent.
- * This is the default in development so the backend starts with no config.
+ * When RESEND_API_KEY is not set the mailer logs a dev-only preview of the
+ * email to the console and skips sending — no real email is delivered.
+ * This lets the backend start in development with zero configuration.
+ *
+ * From address:
+ *   RESEND_FROM=SecureMicrofinance <noreply@yourdomain.com>
+ *   Falls back to Resend's shared test address when not set (dev only).
  */
-import nodemailer from 'nodemailer';
-import type { Transporter } from 'nodemailer';
+import { Resend } from 'resend';
 
-let _transport: Transporter | null = null;
+let _client: Resend | null = null;
 
-async function getTransport(): Promise<Transporter> {
-  if (_transport) return _transport;
-
-  const host = process.env.SMTP_HOST;
-
-  if (host) {
-    _transport = nodemailer.createTransport({
-      host,
-      port: parseInt(process.env.SMTP_PORT ?? '587', 10),
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER ?? '',
-        pass: process.env.SMTP_PASS ?? '',
-      },
-    });
-    console.log(`[mailer] using SMTP: ${host}`);
-  } else {
-    // Dev fallback: Ethereal test account — preview URLs are logged.
-    const testAccount = await nodemailer.createTestAccount();
-    _transport = nodemailer.createTransport({
-      host: 'smtp.ethereal.email',
-      port: 587,
-      secure: false,
-      auth: { user: testAccount.user, pass: testAccount.pass },
-    });
-    console.log('[mailer] no SMTP_HOST set — using Ethereal test account (no real email sent)');
-  }
-
-  return _transport;
+function getClient(): Resend | null {
+  const key = process.env.RESEND_API_KEY;
+  if (!key) return null;
+  if (!_client) _client = new Resend(key);
+  return _client;
 }
 
-function defaultFrom(): string {
-  return process.env.SMTP_FROM ?? 'SecureMicrofinance <noreply@securemicrofinance.app>';
+function fromAddress(): string {
+  return process.env.RESEND_FROM ?? 'SecureMicrofinance <onboarding@resend.dev>';
 }
 
 export async function sendMail(options: {
@@ -59,19 +33,27 @@ export async function sendMail(options: {
   html: string;
   text: string;
 }): Promise<void> {
-  const transport = await getTransport();
-  const info = await transport.sendMail({
-    from: defaultFrom(),
+  const client = getClient();
+
+  if (!client) {
+    // Dev fallback — log to console so you can still see the OTP during development.
+    console.log('[mailer] RESEND_API_KEY not set — email not sent. Preview:');
+    console.log(`  To:      ${options.to}`);
+    console.log(`  Subject: ${options.subject}`);
+    console.log(`  Body:    ${options.text}`);
+    return;
+  }
+
+  const { error } = await client.emails.send({
+    from: fromAddress(),
     to: options.to,
     subject: options.subject,
-    text: options.text,
     html: options.html,
+    text: options.text,
   });
 
-  // In development, log the Ethereal preview URL so you can open it in a browser.
-  const previewUrl = nodemailer.getTestMessageUrl(info);
-  if (previewUrl) {
-    console.log(`[mailer] preview: ${previewUrl}`);
+  if (error) {
+    console.error('[mailer] Resend error:', error);
+    throw new Error(`Failed to send email: ${error.message}`);
   }
 }
-

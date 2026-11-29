@@ -133,3 +133,4 @@ export function scheduleReminders(): void {
     setInterval(() => void sendInstallmentReminders(), 24 * MS_PER_HOUR);
   }, firstFire);
 }
+

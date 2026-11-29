@@ -81,3 +81,4 @@ notificationsRouter.post('/notifications/:id/read', requireAuth, async (req, res
   if (!updated) throw notFound('Notification not found or already read');
   res.json({ ok: true });
 });
+
