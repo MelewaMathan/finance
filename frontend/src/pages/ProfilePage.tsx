@@ -13,6 +13,8 @@ import { formatDate } from '../lib/format';
  */
 export function ProfilePage() {
   const { user, profile, refreshProfile } = useAuth();
+  const [fullName, setFullName] = useState(user?.fullName ?? '');
+  const [fullNameChanged, setFullNameChanged] = useState(false);
   const [nationalId, setNationalId] = useState('');
   const [phone, setPhone] = useState('');
   const [kraPin, setKraPin] = useState('');
@@ -32,14 +34,16 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (!profile) return;
+    setFullName(profile.fullName ?? user?.fullName ?? '');
     setOccupation(profile.occupation ?? '');
     setIncome(profile.monthlyIncomeCents ? String(profile.monthlyIncomeCents / 100) : '');
     setClearNationalId(false);
     setClearPhone(false);
     setClearKraPin(false);
+    setFullNameChanged(false);
     setOccupationChanged(false);
     setIncomeChanged(false);
-  }, [profile]);
+  }, [profile, user?.fullName]);
 
   if (!user) return null;
 
@@ -51,6 +55,14 @@ export function ProfilePage() {
     setErrors({});
 
     const body: Record<string, unknown> = {};
+    if (fullNameChanged) {
+      if (fullName.trim().length < 2) {
+        setBusy(false);
+        setErrors({ fullName: 'Enter your full name as it appears on your National ID.' });
+        return;
+      }
+      body.fullName = fullName.trim();
+    }
     if (clearNationalId) body.nationalId = '';
     else if (nationalId.trim()) body.nationalId = nationalId.trim();
     if (clearPhone) body.phone = '';
@@ -146,6 +158,28 @@ export function ProfilePage() {
               {saved ? <Alert tone="info">Profile updated successfully.</Alert> : null}
 
               <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <Field
+                    label="Full name (as on National ID)"
+                    htmlFor="fullName"
+                    error={errors.fullName}
+                    hint="Enter your full legal name exactly as it appears on your National Identification Card."
+                  >
+                    <TextInput
+                      id="fullName"
+                      required
+                      minLength={2}
+                      maxLength={120}
+                      value={fullName}
+                      onChange={(event) => {
+                        setFullName(event.target.value);
+                        setFullNameChanged(true);
+                      }}
+                      placeholder="e.g. JANE WANJIKU KAMAU"
+                    />
+                  </Field>
+                </div>
+
                 <Field
                   label="National ID"
                   htmlFor="nationalId"

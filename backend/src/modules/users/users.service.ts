@@ -7,6 +7,7 @@ import { notFound } from '../../lib/errors';
  * edge and immediately masked; the raw value never leaves the API.
  */
 export interface ProfileSummary {
+  fullName?: string;
   nationalIdMasked: string | null;
   phoneMasked: string | null;
   kraPinMasked: string | null;
@@ -56,7 +57,7 @@ export async function getProfileCompleteness(userId: string): Promise<ProfileCom
 }
 
 export async function getProfileSummary(userId: string): Promise<ProfileSummary> {
-  const user = await queryOne<{ role: string }>('SELECT role FROM users WHERE id = $1', [userId]);
+  const user = await queryOne<{ role: string; full_name: string }>('SELECT role, full_name FROM users WHERE id = $1', [userId]);
   if (!user) throw notFound('User not found');
 
   if (user.role === 'staff') {
@@ -102,6 +103,7 @@ export async function getProfileSummary(userId: string): Promise<ProfileSummary>
   );
 
   return {
+    fullName: user.full_name,
     nationalIdMasked: maskValue(decryptField(row?.national_id_enc)),
     phoneMasked: maskValue(decryptField(row?.phone_enc)),
     kraPinMasked: row?.kra_pin_last4 ? `A******${row.kra_pin_last4}` : null,

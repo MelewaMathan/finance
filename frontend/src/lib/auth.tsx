@@ -46,6 +46,7 @@ export const PROFILE_COMPLETENESS_LABELS: Record<ProfileCompletenessField, strin
 };
 
 export interface ProfileSummary {
+  fullName?: string;
   nationalIdMasked: string | null;
   phoneMasked: string | null;
   kraPinMasked: string | null;
@@ -121,6 +122,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const data = await api<{ profile: ProfileSummary }>('/me/profile');
       setProfile(data.profile);
+      if (data.profile.fullName) {
+        setUser((prev) => (prev && data.profile.fullName ? { ...prev, fullName: data.profile.fullName } : prev));
+      }
     } catch {
       setProfile(null);
     }

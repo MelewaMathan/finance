@@ -25,6 +25,7 @@ import { getProfileSummary } from './users.service';
  * duplicate identity across accounts without decrypting anything.
  */
 const updateSchema = z.object({
+  fullName: z.string().trim().min(2, 'enter your full name as it appears on your National ID').max(120).optional(),
   nationalId: z
     .string()
     .trim()
@@ -156,23 +157,30 @@ usersRouter.put('/profile', requireAuth, denyAuditorWrites, limitWrites, validat
     changedFields.push('address');
   }
 
-  if (sets.length === 0) throw badRequest('No profile fields supplied');
+  if (sets.length === 0 && body.fullName === undefined) throw badRequest('No profile fields supplied');
 
-  values.push(req.user!.id);
-  try {
-    await query(
-      `UPDATE borrower_profiles SET ${sets.join(', ')} WHERE user_id = $${values.length}`,
-      values,
-    );
-  } catch (error) {
-    const databaseError = error as { code?: string; constraint?: string };
-    if (
-      databaseError.code === '23505' &&
-      databaseError.constraint === 'borrower_profiles_kra_pin_hash_uidx'
-    ) {
-      throw conflict("This KRA PIN can't be used");
+  if (body.fullName !== undefined) {
+    await query('UPDATE users SET full_name = $1 WHERE id = $2', [body.fullName, req.user!.id]);
+    changedFields.push('fullName');
+  }
+
+  if (sets.length > 0) {
+    values.push(req.user!.id);
+    try {
+      await query(
+        `UPDATE borrower_profiles SET ${sets.join(', ')} WHERE user_id = $${values.length}`,
+        values,
+      );
+    } catch (error) {
+      const databaseError = error as { code?: string; constraint?: string };
+      if (
+        databaseError.code === '23505' &&
+        databaseError.constraint === 'borrower_profiles_kra_pin_hash_uidx'
+      ) {
+        throw conflict("This KRA PIN can't be used");
+      }
+      throw error;
     }
-    throw error;
   }
 
   await auditRequest(req, 'profile.update', 'borrower_profile', req.user!.id, { changedFields });
