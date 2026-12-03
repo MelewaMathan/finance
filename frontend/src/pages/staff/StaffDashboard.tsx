@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Card, PageHeader, StatCard } from '../../components/ui';
 import { STAFF_TIER_LABEL, useAuth } from '../../lib/auth';
@@ -10,32 +10,43 @@ export function StaffDashboard() {
   const { user } = useAuth();
   const [counts, setCounts] = useState<{ pending: number; held: number; active: number; outstanding: number } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    listLoans({ pageSize: 100 })
-      .then((page) => {
-        if (cancelled) return;
-        const active = page.items.filter((loan) => loan.status === 'disbursed' || loan.status === 'active');
-        setCounts({
-          pending: page.items.filter(
-            (loan) =>
-              loan.status === 'pending' ||
-              loan.status === 'under_review' ||
-              loan.status === 'supervisor_review' ||
-              loan.status === 'manager_review',
-          ).length,
-          held: page.items.filter((loan) => loan.status === 'held').length,
-          active: active.length,
-          outstanding: active.reduce((sum, loan) => sum + (loan.outstandingCents ?? 0), 0),
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setCounts({ pending: 0, held: 0, active: 0, outstanding: 0 });
+  const loadCounts = useCallback(async (silent = false) => {
+    try {
+      const page = await listLoans({ pageSize: 100 });
+      const active = page.items.filter((loan) => loan.status === 'disbursed' || loan.status === 'active');
+      setCounts({
+        pending: page.items.filter(
+          (loan) =>
+            loan.status === 'pending' ||
+            loan.status === 'under_review' ||
+            loan.status === 'supervisor_review' ||
+            loan.status === 'manager_review',
+        ).length,
+        held: page.items.filter((loan) => loan.status === 'held').length,
+        active: active.length,
+        outstanding: active.reduce((sum, loan) => sum + (loan.outstandingCents ?? 0), 0),
       });
-    return () => {
-      cancelled = true;
-    };
+    } catch {
+      if (!silent) setCounts({ pending: 0, held: 0, active: 0, outstanding: 0 });
+    }
   }, []);
+
+  useEffect(() => {
+    void loadCounts(false);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadCounts(true);
+      }
+    }, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void loadCounts(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [loadCounts]);
 
   if (!user) return null;
 
@@ -45,9 +56,15 @@ export function StaffDashboard() {
         title={`Karibu, ${user.fullName.split(' ')[0]}`}
         subtitle={`Signed in as ${STAFF_TIER_LABEL[user.staffTier ?? 'regular']} · 3-tier loan approval security workflow active.`}
         actions={
-          <Link to="/staff/applications" className="btn-primary">
-            Review applications
-          </Link>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Live · auto-updating
+            </span>
+            <Link to="/staff/applications" className="btn-primary">
+              Review applications
+            </Link>
+          </div>
         }
       />
 

@@ -86,8 +86,8 @@ export function FraudQueuePage() {
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [nextSummary, nextFlags, inbox] = await Promise.all([
         getFraudSummary(),
@@ -97,16 +97,29 @@ export function FraudQueuePage() {
       setSummary(nextSummary);
       setFlags(nextFlags);
       setAlerts({ items: inbox.alerts, unread: inbox.unread });
-      setError(null);
+      if (!silent) setError(null);
     } catch (caught) {
-      setError(messageOf(caught));
+      if (!silent) setError(messageOf(caught));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [status, severity]);
 
   useEffect(() => {
-    void load();
+    void load(false);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void load(true);
+      }
+    }, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [load]);
 
   const heldCount = useMemo(() => flags.filter((flag) => flag.transactionStatus === 'held').length, [flags]);
@@ -134,9 +147,15 @@ export function FraudQueuePage() {
         title="Fraud review"
         subtitle="Rules and the anomaly model raise flags. A person decides — and money stays parked until they do."
         actions={
-          <button type="button" className="btn-secondary" onClick={() => void load()} disabled={loading}>
-            Refresh
-          </button>
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Live · auto-updating
+            </span>
+            <button type="button" className="btn-secondary" onClick={() => void load()} disabled={loading}>
+              Refresh
+            </button>
+          </div>
         }
       />
 

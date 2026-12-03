@@ -10,7 +10,7 @@ import { validate } from '../../middleware/validate';
 import { changePassword, login, logout, register, forceChangePassword } from './auth.service';
 import { rotateRefreshToken, signAccessToken, issueRefreshToken } from './token.service';
 import { getProfileSummary } from '../users/users.service';
-import { verifyOtp } from './otp.service';
+import { verifyOtp, resendOtp } from './otp.service';
 import {
   decideLoginApproval,
   listApprovalHistory,
@@ -93,6 +93,14 @@ authRouter.post('/register', authLimiter, validate(registerSchema), async (req, 
     res.status(202).json({ status: 'pending_approval', user: result.user });
     return;
   }
+  if ('otpRequired' in result) {
+    res.status(202).json({
+      status: 'otp_required',
+      otpToken: result.otpToken,
+      email: result.email,
+    });
+    return;
+  }
   setRefreshCookie(res, result.refresh.token, result.refresh.expiresAt);
   res.status(201).json({ user: result.user, accessToken: result.accessToken });
 });
@@ -135,29 +143,51 @@ const verifyOtpSchema = z.object({
   code: z.string().length(6).regex(/^\d{6}$/),
 });
 
+const resendOtpSchema = z.object({
+  otpToken: z.string().min(10).max(512),
+});
+
 authRouter.post('/verify-otp', authLimiter, validate(verifyOtpSchema), async (req, res) => {
   const { otpToken, code } = req.body as z.infer<typeof verifyOtpSchema>;
-  const { userId } = await verifyOtp(otpToken, code, {
+  const { userId, purpose } = await verifyOtp(otpToken, code, {
     ip: clientIp(req),
     userAgent: userAgent(req),
     requestId: req.requestId,
   });
 
-  // OTP verified — now issue the full session.
-  const userRow = await queryOne<{
-    id: string;
-    email: string;
-    full_name: string;
-    role: import('../../types/express').Role;
-    created_at: Date;
-    must_change_password: boolean;
-  }>(
-    `UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = now()
-      WHERE id = $1
-      RETURNING id, email, full_name, role, created_at, must_change_password`,
-    [userId],
-  );
-  if (!userRow) throw unauthorized('Account not found');
+  // OTP verified — activate pending borrower on registration, or require active on login.
+  const userRow =
+    purpose === 'borrower_register_otp'
+      ? await queryOne<{
+          id: string;
+          email: string;
+          full_name: string;
+          role: import('../../types/express').Role;
+          created_at: Date;
+          must_change_password: boolean;
+        }>(
+          `UPDATE users
+              SET status = 'active', failed_attempts = 0, locked_until = NULL, last_login_at = now()
+            WHERE id = $1 AND role = 'borrower' AND status IN ('pending', 'active')
+            RETURNING id, email, full_name, role, created_at, must_change_password`,
+          [userId],
+        )
+      : await queryOne<{
+          id: string;
+          email: string;
+          full_name: string;
+          role: import('../../types/express').Role;
+          created_at: Date;
+          must_change_password: boolean;
+        }>(
+          `UPDATE users
+              SET failed_attempts = 0, locked_until = NULL, last_login_at = now()
+            WHERE id = $1 AND status = 'active'
+            RETURNING id, email, full_name, role, created_at, must_change_password`,
+          [userId],
+        );
+
+  if (!userRow) throw unauthorized('Account not found or not active');
 
   const refresh = await issueRefreshToken(userRow.id, { ip: clientIp(req), userAgent: userAgent(req), requestId: req.requestId });
   setRefreshCookie(res, refresh.token, refresh.expiresAt);
@@ -173,6 +203,20 @@ authRouter.post('/verify-otp', authLimiter, validate(verifyOtpSchema), async (re
     },
     accessToken: signAccessToken({ id: userRow.id, role: userRow.role }),
     mustChangePassword: userRow.must_change_password ?? false,
+  });
+});
+
+authRouter.post('/resend-otp', authLimiter, validate(resendOtpSchema), async (req, res) => {
+  const { otpToken } = req.body as z.infer<typeof resendOtpSchema>;
+  const result = await resendOtp(otpToken, {
+    ip: clientIp(req),
+    userAgent: userAgent(req),
+    requestId: req.requestId,
+  });
+  res.status(200).json({
+    status: 'otp_required',
+    otpToken: result.otpToken,
+    email: result.email,
   });
 });
 

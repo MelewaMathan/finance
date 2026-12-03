@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
 import {
   fetchNotifications,
   fetchUnreadCount,
@@ -22,6 +23,7 @@ function timeAgo(iso: string): string {
 }
 
 export function NotificationBell() {
+  const { user }                = useAuth();
   const [unread, setUnread]       = useState(0);
   const [open, setOpen]           = useState(false);
   const [items, setItems]         = useState<AppNotification[]>([]);
@@ -135,9 +137,9 @@ export function NotificationBell() {
                     <p className="mt-0.5 text-xs text-slate-600 leading-snug line-clamp-3">{n.body}</p>
                     <div className="mt-1.5 flex items-center gap-3">
                       <span className="text-[10px] text-slate-400">{timeAgo(n.createdAt)}</span>
-                      {n.loanId && (
+                      {n.loanId && user && user.role !== 'admin' && (
                         <Link
-                          to={`/borrower/loans/${n.loanId}`}
+                          to={user.role === 'staff' ? `/staff/loans/${n.loanId}` : `/borrower/loans/${n.loanId}`}
                           className="text-[10px] font-medium text-brand-600 hover:underline"
                           onClick={() => setOpen(false)}
                         >

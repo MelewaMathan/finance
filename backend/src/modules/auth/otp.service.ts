@@ -29,10 +29,12 @@ import type { RefreshContext } from '../auth/token.service';
 const OTP_TTL_MINUTES  = 10;
 const OTP_TOKEN_TTL_S  = 60 * 12; // slightly longer than the OTP itself
 
+export type OtpPurpose = 'borrower_login_otp' | 'borrower_register_otp';
+
 interface OtpTokenPayload {
   sub: string;   // user id
   otpId: string; // borrower_otp.id
-  purpose: 'borrower_login_otp';
+  purpose: OtpPurpose;
 }
 
 function signOtpToken(payload: OtpTokenPayload): string {
@@ -43,7 +45,7 @@ function verifyOtpToken(token: string): OtpTokenPayload {
   try {
     return jwt.verify(token, config.JWT_ACCESS_SECRET) as OtpTokenPayload;
   } catch {
-    throw unauthorized('OTP session expired or invalid — please sign in again');
+    throw unauthorized('OTP session expired or invalid — please try again');
   }
 }
 
@@ -53,6 +55,7 @@ export async function issueOtp(
   email: string,
   fullName: string,
   context: RefreshContext & { requestId?: string },
+  purpose: OtpPurpose = 'borrower_login_otp',
 ): Promise<{ otpToken: string; email: string }> {
   // Invalidate any previous pending OTPs for this user.
   await query(
@@ -73,16 +76,25 @@ export async function issueOtp(
   );
   if (!row) throw new Error('Failed to store OTP');
 
-  const otpToken = signOtpToken({ sub: userId, otpId: row.id, purpose: 'borrower_login_otp' });
+  const otpToken = signOtpToken({ sub: userId, otpId: row.id, purpose });
+
+  const isRegister = purpose === 'borrower_register_otp';
+  const subject = isRegister
+    ? 'Verify your SecureMicrofinance account'
+    : 'Your SecureMicrofinance login code';
+  const heading = isRegister ? 'Verify your email address' : 'Your login code';
+  const actionLine = isRegister
+    ? 'Use the code below to verify your email and activate your borrower account:'
+    : 'Use the code below to complete your sign-in:';
 
   // Send the email.
   await sendMail({
     to: email,
-    subject: 'Your SecureMicrofinance login code',
+    subject,
     text: [
       `Hello ${fullName},`,
       '',
-      `Your one-time login code is: ${code}`,
+      `${actionLine} ${code}`,
       '',
       `This code expires in ${OTP_TTL_MINUTES} minutes. Do not share it with anyone.`,
       '',
@@ -92,9 +104,9 @@ export async function issueOtp(
     ].join('\n'),
     html: `
       <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-        <h2 style="color:#1e293b">Your login code</h2>
+        <h2 style="color:#1e293b">${heading}</h2>
         <p>Hello <strong>${fullName}</strong>,</p>
-        <p>Use the code below to complete your sign-in:</p>
+        <p>${actionLine}</p>
         <div style="margin:24px 0;padding:16px 24px;background:#f1f5f9;border-radius:12px;text-align:center">
           <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#0f172a">${code}</span>
         </div>
@@ -114,13 +126,13 @@ export async function issueOtp(
     action: 'auth.otp_issued',
     entityType: 'user',
     entityId: userId,
-    detail: { email, otpId: row.id },
+    detail: { email, otpId: row.id, purpose },
     ip: context.ip ?? null,
     userAgent: context.userAgent ?? null,
     requestId: context.requestId ?? null,
   });
 
-  console.log(`[otp] issued for user ${userId} (otpId ${row.id})`);
+  console.log(`[otp] issued (${purpose}) for user ${userId} (otpId ${row.id})`);
   return { otpToken, email };
 }
 
@@ -129,9 +141,11 @@ export async function verifyOtp(
   otpToken: string,
   code: string,
   context: RefreshContext & { requestId?: string },
-): Promise<{ userId: string }> {
+): Promise<{ userId: string; purpose: OtpPurpose }> {
   const payload = verifyOtpToken(otpToken);
-  if (payload.purpose !== 'borrower_login_otp') throw unauthorized('Invalid OTP session');
+  if (payload.purpose !== 'borrower_login_otp' && payload.purpose !== 'borrower_register_otp') {
+    throw unauthorized('Invalid OTP session');
+  }
 
   const row = await queryOne<{ id: string; user_id: string; code_hash: string; expires_at: Date; used_at: Date | null }>(
     `SELECT id, user_id, code_hash, expires_at, used_at
@@ -142,7 +156,7 @@ export async function verifyOtp(
 
   if (!row) throw unauthorized('Invalid or expired code');
   if (row.used_at) throw unauthorized('This code has already been used');
-  if (new Date(row.expires_at) < new Date()) throw unauthorized('Code has expired — please sign in again');
+  if (new Date(row.expires_at) < new Date()) throw unauthorized('Code has expired — please request a new code');
 
   const codeOk = await bcrypt.compare(code.trim(), row.code_hash);
 
@@ -153,7 +167,7 @@ export async function verifyOtp(
       action: 'auth.otp_failed',
       entityType: 'user',
       entityId: payload.sub,
-      detail: { otpId: row.id },
+      detail: { otpId: row.id, purpose: payload.purpose },
       ip: context.ip ?? null,
       userAgent: context.userAgent ?? null,
       requestId: context.requestId ?? null,
@@ -170,12 +184,44 @@ export async function verifyOtp(
     action: 'auth.otp_verified',
     entityType: 'user',
     entityId: payload.sub,
-    detail: { otpId: row.id },
+    detail: { otpId: row.id, purpose: payload.purpose },
     ip: context.ip ?? null,
     userAgent: context.userAgent ?? null,
     requestId: context.requestId ?? null,
   });
 
-  return { userId: payload.sub };
+  return { userId: payload.sub, purpose: payload.purpose };
+}
+
+/** Re-issues a fresh 6-digit OTP for an existing pending OTP session. */
+export async function resendOtp(
+  otpToken: string,
+  context: RefreshContext & { requestId?: string },
+): Promise<{ otpToken: string; email: string }> {
+  const payload = verifyOtpToken(otpToken);
+  if (payload.purpose !== 'borrower_login_otp' && payload.purpose !== 'borrower_register_otp') {
+    throw unauthorized('Invalid OTP session');
+  }
+
+  const user = await queryOne<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    status: string;
+  }>(
+    'SELECT id, email, full_name, role, status FROM users WHERE id = $1',
+    [payload.sub],
+  );
+
+  if (!user || user.role !== 'borrower') throw unauthorized('Account not found');
+  if (payload.purpose === 'borrower_register_otp' && user.status !== 'pending' && user.status !== 'active') {
+    throw unauthorized('This account is not eligible for verification');
+  }
+  if (payload.purpose === 'borrower_login_otp' && user.status !== 'active') {
+    throw unauthorized('This account is not active');
+  }
+
+  return issueOtp(user.id, user.email, user.full_name, context, payload.purpose);
 }
 

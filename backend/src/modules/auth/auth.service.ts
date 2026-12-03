@@ -129,10 +129,19 @@ export function verifyStaffInviteCode(providedCode: string | undefined): boolean
 export async function register(
   input: RegisterInput,
   context: RefreshContext & { requestId?: string },
-): Promise<AuthResult | StaffRegistrationPending> {
+): Promise<AuthResult | StaffRegistrationPending | OtpRequired> {
   const email = normalizeEmail(input.email);
-  const existing = await queryOne<{ id: string }>('SELECT id FROM users WHERE email = $1', [email]);
-  if (existing) throw conflict('An account with that email already exists');
+  const existing = await queryOne<{ id: string; role: Role; status: string }>(
+    'SELECT id, role, status FROM users WHERE email = $1',
+    [email],
+  );
+
+  const canReplacePendingBorrower =
+    existing !== null && existing.role === 'borrower' && existing.status === 'pending' && input.role === 'borrower';
+
+  if (existing && !canReplacePendingBorrower) {
+    throw conflict('An account with that email already exists');
+  }
 
   // Staff self-registration requires a valid invite code (enforced on the
   // backend regardless of what the UI sends). Admin accounts cannot be
@@ -146,23 +155,46 @@ export async function register(
   const passwordHash = await bcrypt.hash(input.password, config.BCRYPT_COST);
 
   const user = await withTransaction(async (client) => {
-    const inserted = await client.query<{ id: string; email: string; full_name: string; role: Role; created_at: Date }>(
-      `INSERT INTO users (email, password_hash, role, full_name, status)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, email, full_name, role, created_at`,
-      [email, passwordHash, input.role, input.fullName, input.role === 'staff' ? 'pending' : 'active'],
-    );
-    const created = inserted.rows[0];
+    let created: { id: string; email: string; full_name: string; role: Role; created_at: Date };
 
-    if (input.role === 'borrower') {
-      await client.query('INSERT INTO borrower_profiles (user_id) VALUES ($1)', [created.id]);
-    }
+    if (canReplacePendingBorrower && existing) {
+      // Unverified borrower is re-submitting registration before completing OTP.
+      const updated = await client.query<{ id: string; email: string; full_name: string; role: Role; created_at: Date }>(
+        `UPDATE users
+            SET password_hash = $2,
+                full_name = $3
+          WHERE id = $1 AND role = 'borrower' AND status = 'pending'
+          RETURNING id, email, full_name, role, created_at`,
+        [existing.id, passwordHash, input.fullName],
+      );
+      if (updated.rowCount === 0) {
+        throw conflict('An account with that email already exists');
+      }
+      created = updated.rows[0];
+      await client.query(
+        'INSERT INTO borrower_profiles (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING',
+        [created.id],
+      );
+    } else {
+      // Both staff (pending admin approval) and borrowers (pending email OTP) start as 'pending'.
+      const inserted = await client.query<{ id: string; email: string; full_name: string; role: Role; created_at: Date }>(
+        `INSERT INTO users (email, password_hash, role, full_name, status)
+         VALUES ($1, $2, $3, $4, 'pending')
+         RETURNING id, email, full_name, role, created_at`,
+        [email, passwordHash, input.role, input.fullName],
+      );
+      created = inserted.rows[0];
 
-    if (input.role === 'staff') {
-      await client.query('INSERT INTO staff_profiles (user_id, staff_id) VALUES ($1, $2)', [
-        created.id,
-        input.staffId ?? null,
-      ]);
+      if (input.role === 'borrower') {
+        await client.query('INSERT INTO borrower_profiles (user_id) VALUES ($1)', [created.id]);
+      }
+
+      if (input.role === 'staff') {
+        await client.query('INSERT INTO staff_profiles (user_id, staff_id) VALUES ($1, $2)', [
+          created.id,
+          input.staffId ?? null,
+        ]);
+      }
     }
 
     // Audit inside the same transaction so "user created" and "audit row"
@@ -174,7 +206,7 @@ export async function register(
         action: 'auth.register',
         entityType: 'user',
         entityId: created.id,
-        detail: { email, role: created.role },
+        detail: { email, role: created.role, restartedPending: canReplacePendingBorrower },
         ip: context.ip ?? null,
         userAgent: context.userAgent ?? null,
         requestId: context.requestId ?? null,
@@ -189,12 +221,15 @@ export async function register(
     return { pendingApproval: true, user: toPublicUser(user) };
   }
 
-  const refresh = await issueRefreshToken(user.id, context);
-  return {
-    user: toPublicUser(user),
-    accessToken: signAccessToken({ id: user.id, role: user.role }),
-    refresh,
-  };
+  // Borrowers must verify their email via 6-digit OTP before activating and signing in.
+  const { otpToken, email: recipientEmail } = await issueOtp(
+    user.id,
+    user.email,
+    user.full_name,
+    context,
+    'borrower_register_otp',
+  );
+  return { otpRequired: true, otpToken, email: recipientEmail };
 }
 
 export async function login(

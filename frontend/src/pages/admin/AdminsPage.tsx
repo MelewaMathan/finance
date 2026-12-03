@@ -36,20 +36,33 @@ export function AdminsPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
-  const loadAdmins = useCallback(async () => {
-    setError(null);
+  const loadAdmins = useCallback(async (silent = false) => {
+    if (!silent) setError(null);
     try {
       const data = await api<AdminListResponse>('/admin/users');
       setAdmins(data.items);
     } catch (caught) {
-      setError(messageOf(caught));
+      if (!silent) setError(messageOf(caught));
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadAdmins();
+    void loadAdmins(false);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadAdmins(true);
+      }
+    }, 4_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void loadAdmins(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadAdmins]);
 
   async function createAdmin(event: FormEvent) {
@@ -99,7 +112,16 @@ export function AdminsPage() {
 
   return (
     <div>
-      <PageHeader title="Admins" subtitle="Create administrator accounts and manage their access." />
+      <PageHeader
+        title="Admins"
+        subtitle="Create administrator accounts and manage their access."
+        actions={
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            Live · auto-updating
+          </span>
+        }
+      />
       {error ? <Alert className="mb-4">{error}</Alert> : null}
       {notice ? <Alert tone="info" className="mb-4">{notice}</Alert> : null}
       {temporaryPassword ? (

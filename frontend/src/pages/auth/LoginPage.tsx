@@ -8,7 +8,7 @@ import { AwaitingApprovalScreen } from './AwaitingApprovalScreen';
 import type { AwaitingApprovalResponse } from '../../lib/loginApproval';
 
 export function LoginPage() {
-  const { login, verifyOtp, status, user, mustChangePassword } = useAuth();
+  const { login, verifyOtp, resendOtp, status, user, mustChangePassword } = useAuth();
   const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,6 +18,7 @@ export function LoginPage() {
   const [otpPending, setOtpPending] = useState<OtpRequiredResponse | null>(null);
   const [otpCode, setOtpCode] = useState('');
   const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpNotice, setOtpNotice] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
 
   if (searchParams.has('role')) return <Navigate to="/login" replace />;
@@ -33,7 +34,12 @@ export function LoginPage() {
       const result = await login(email, password);
       if (result && 'status' in result) {
         if (result.status === 'awaiting_approval') setPending(result);
-        else if (result.status === 'otp_required') setOtpPending(result);
+        else if (result.status === 'otp_required') {
+          setOtpPending(result);
+          setOtpCode('');
+          setOtpError(null);
+          setOtpNotice(null);
+        }
       }
     } catch {
       setError('Invalid email or password');
@@ -47,10 +53,28 @@ export function LoginPage() {
     if (!otpPending) return;
     setOtpBusy(true);
     setOtpError(null);
+    setOtpNotice(null);
     try {
       await verifyOtp(otpPending.otpToken, otpCode.trim());
     } catch (err) {
       setOtpError(err instanceof ApiError ? err.message : 'Invalid or expired verification code');
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function onResendOtp() {
+    if (!otpPending) return;
+    setOtpBusy(true);
+    setOtpError(null);
+    setOtpNotice(null);
+    try {
+      const next = await resendOtp(otpPending.otpToken);
+      setOtpPending(next);
+      setOtpCode('');
+      setOtpNotice(`A new 6-digit code was sent to ${next.email}.`);
+    } catch (err) {
+      setOtpError(err instanceof ApiError ? err.message : 'Could not resend verification code');
     } finally {
       setOtpBusy(false);
     }
@@ -78,6 +102,7 @@ export function LoginPage() {
 
             <form className="mt-6 space-y-4" onSubmit={onVerifyOtp} noValidate>
               {otpError ? <Alert>{otpError}</Alert> : null}
+              {otpNotice ? <Alert tone="info">{otpNotice}</Alert> : null}
               <Field label="6-digit code" htmlFor="otp-code">
                 <TextInput
                   id="otp-code"
@@ -105,9 +130,18 @@ export function LoginPage() {
                   setOtpPending(null);
                   setOtpCode('');
                   setOtpError(null);
+                  setOtpNotice(null);
                 }}
               >
                 ← Back to sign in
+              </button>
+              <button
+                type="button"
+                className="font-semibold text-brand-700 hover:underline disabled:opacity-50"
+                disabled={otpBusy}
+                onClick={() => void onResendOtp()}
+              >
+                Resend code
               </button>
             </div>
           </div>

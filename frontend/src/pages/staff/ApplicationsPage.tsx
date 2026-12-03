@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { STAFF_TIER_LABEL, useAuth } from '../../lib/auth';
@@ -33,35 +33,57 @@ export function ApplicationsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  const load = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoans(null);
+        setError(null);
+      }
+      try {
+        const res = await listLoans({
+          status: tab === 'all' ? undefined : tab,
+          q: query.trim() || undefined,
+          page,
+          pageSize: 50,
+        });
+        setLoans(res.items);
+        setTotal(res.total);
+        if (!silent) setError(null);
+      } catch (cause: unknown) {
+        if (!silent) setError(cause instanceof Error ? cause.message : 'Could not load applications');
+      }
+    },
+    [tab, query, page],
+  );
+
   useEffect(() => {
-    let cancelled = false;
-    setLoans(null);
-    setError(null);
-    listLoans({
-      status: tab === 'all' ? undefined : tab,
-      q: query.trim() || undefined,
-      page,
-      pageSize: 50,
-    })
-      .then((page) => {
-        if (!cancelled) {
-          setLoans(page.items);
-          setTotal(page.total);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : 'Could not load applications');
-      });
-    return () => {
-      cancelled = true;
+    void load(false);
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void load(true);
+      }
+    }, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load(true);
     };
-  }, [tab, query, page]);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [load]);
 
   return (
     <div>
       <PageHeader
         title="Applications"
         subtitle={`Signed in as ${STAFF_TIER_LABEL[staffTier]}. Review applications in your queue and track multi-stage approvals.`}
+        actions={
+          <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            Live · auto-updating
+          </span>
+        }
       />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -80,6 +80,7 @@ interface AuthContextValue {
    */
   login: (email: string, password: string) => Promise<void | AwaitingApprovalResponse | OtpRequiredResponse>;
   verifyOtp: (otpToken: string, code: string) => Promise<void>;
+  resendOtp: (otpToken: string) => Promise<OtpRequiredResponse>;
   register: (input: {
     email: string;
     password: string;
@@ -87,7 +88,7 @@ interface AuthContextValue {
     role: 'borrower' | 'staff';
     inviteCode?: string;
     staffId?: string;
-  }) => Promise<void | { pendingApproval: true }>;
+  }) => Promise<void | { pendingApproval: true } | OtpRequiredResponse>;
   /** Call this after the approval poll returns 'approved' to establish the session. */
   applyApprovedSession: (payload: SessionPayload) => Promise<void>;
   logout: () => Promise<void>;
@@ -276,6 +277,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [applySession],
   );
 
+  const resendOtp = useCallback(async (otpToken: string): Promise<OtpRequiredResponse> => {
+    return api<OtpRequiredResponse>('/auth/resend-otp', {
+      method: 'POST',
+      body: { otpToken },
+    });
+  }, []);
+
   /** Called by the approval-polling screen once the admin approves. */
   const applyApprovedSession = useCallback(
     async (payload: SessionPayload) => {
@@ -292,10 +300,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: 'borrower' | 'staff';
       inviteCode?: string;
       staffId?: string;
-    }) => {
+    }): Promise<void | { pendingApproval: true } | OtpRequiredResponse> => {
       const session = await api<
-        SessionPayload | { status: 'pending_approval'; user: SessionPayload['user'] }
+        | SessionPayload
+        | { status: 'pending_approval'; user: SessionPayload['user'] }
+        | OtpRequiredResponse
       >('/auth/register', { method: 'POST', body: input });
+      if ('status' in session) {
+        if (session.status === 'otp_required') {
+          return session;
+        }
+        return { pendingApproval: true as const };
+      }
       if (!('accessToken' in session)) {
         return { pendingApproval: true as const };
       }
@@ -321,8 +337,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, profile, mustChangePassword, login, verifyOtp, register, applyApprovedSession, logout, refreshProfile: loadProfile }),
-    [status, user, profile, mustChangePassword, login, verifyOtp, register, applyApprovedSession, logout, loadProfile],
+    () => ({ status, user, profile, mustChangePassword, login, verifyOtp, resendOtp, register, applyApprovedSession, logout, refreshProfile: loadProfile }),
+    [status, user, profile, mustChangePassword, login, verifyOtp, resendOtp, register, applyApprovedSession, logout, loadProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

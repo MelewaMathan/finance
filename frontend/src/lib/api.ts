@@ -57,6 +57,7 @@ async function rawRequest<T>(path: string, options: RequestOptions): Promise<T> 
     method,
     headers,
     credentials: 'include',
+    cache: 'no-store',
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   });
