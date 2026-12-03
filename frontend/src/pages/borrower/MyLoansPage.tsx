@@ -1,17 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Card, EmptyState, PageHeader, Spinner } from '../../components/ui';
+import { Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { formatDate, formatMoney, percentFromBps } from '../../lib/format';
 import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
 
 /** Borrower view of every application and active loan. */
 export function MyLoansPage() {
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
+  const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    listLoans({ pageSize: 50 })
+    listLoans({ pageSize: 100 })
       .then((page) => {
         if (!cancelled) setLoans(page.items);
       })
@@ -23,15 +24,38 @@ export function MyLoansPage() {
     };
   }, []);
 
+  const filteredLoans = useMemo(() => {
+    if (!loans) return null;
+    const q = search.trim().toLowerCase();
+    if (!q) return loans;
+    return loans.filter(
+      (loan) =>
+        loan.ref.toLowerCase().includes(q) ||
+        loan.purpose.toLowerCase().includes(q) ||
+        STATUS_LABEL[loan.status].toLowerCase().includes(q) ||
+        loan.frequency.toLowerCase().includes(q),
+    );
+  }, [loans, search]);
+
   return (
     <div>
       <PageHeader
         title="My loans"
         subtitle="Every application, its decision, and what is still outstanding."
         actions={
-          <Link to="/borrower/apply" className="btn-brand">
-            New application
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <TextInput
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search reference, purpose, status…"
+              aria-label="Search my loans"
+              className="w-56 sm:w-64"
+            />
+            <Link to="/borrower/apply" className="btn-brand">
+              New application
+            </Link>
+          </div>
         }
       />
 
@@ -51,9 +75,21 @@ export function MyLoansPage() {
         />
       ) : null}
 
-      {loans && loans.length > 0 ? (
+      {filteredLoans && loans && loans.length > 0 && filteredLoans.length === 0 ? (
+        <EmptyState
+          title="No matching loans"
+          description={`Nothing matched “${search}”.`}
+          action={
+            <button type="button" onClick={() => setSearch('')} className="btn-secondary">
+              Clear search
+            </button>
+          }
+        />
+      ) : null}
+
+      {filteredLoans && filteredLoans.length > 0 ? (
         <div className="space-y-3">
-          {loans.map((loan) => (
+          {filteredLoans.map((loan) => (
             <Link
               key={loan.id}
               to={`/borrower/loans/${loan.id}`}

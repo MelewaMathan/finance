@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Badge, Card, PageHeader, ShieldIcon, StatCard } from '../../components/ui';
+import { Alert, Badge, Card, PageHeader, ShieldIcon, StatCard, TextInput } from '../../components/ui';
 import {
   PROFILE_COMPLETENESS_LABELS,
   useAuth,
@@ -16,10 +16,11 @@ import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../li
 export function BorrowerDashboard() {
   const { user, profile } = useAuth();
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     let cancelled = false;
-    listLoans({ pageSize: 50 })
+    listLoans({ pageSize: 100 })
       .then((page) => {
         if (!cancelled) setLoans(page.items);
       })
@@ -30,6 +31,19 @@ export function BorrowerDashboard() {
       cancelled = true;
     };
   }, []);
+
+  const filteredLoans = useMemo(() => {
+    const list = loans ?? [];
+    const q = search.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (loan) =>
+        loan.ref.toLowerCase().includes(q) ||
+        loan.purpose.toLowerCase().includes(q) ||
+        STATUS_LABEL[loan.status].toLowerCase().includes(q) ||
+        loan.frequency.toLowerCase().includes(q),
+    );
+  }, [loans, search]);
 
   if (!user) return null;
 
@@ -95,13 +109,31 @@ export function BorrowerDashboard() {
           <Card
             title="Recent applications"
             actions={
-              <Link to="/borrower/loans" className="text-sm font-semibold text-brand-700 hover:underline">
-                View all →
-              </Link>
+              <div className="flex items-center gap-3">
+                <TextInput
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search reference, purpose, status…"
+                  aria-label="Search your loans"
+                  className="w-48 sm:w-64"
+                />
+                <Link to="/borrower/loans" className="shrink-0 text-sm font-semibold text-brand-700 hover:underline">
+                  View all →
+                </Link>
+              </div>
             }
           >
+            {filteredLoans.length === 0 ? (
+              <p className="py-3 text-sm text-slate-500">
+                No loans match “{search}”.{' '}
+                <button type="button" onClick={() => setSearch('')} className="font-semibold text-brand-700 hover:underline">
+                  Clear search
+                </button>
+              </p>
+            ) : (
             <ul className="divide-y divide-slate-100">
-              {loans.slice(0, 4).map((loan) => (
+              {filteredLoans.slice(0, search.trim() ? 20 : 4).map((loan) => (
                 <li key={loan.id} className="flex items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <Link to={`/borrower/loans/${loan.id}`} className="font-mono text-sm font-semibold text-slate-900 hover:underline">
@@ -118,6 +150,7 @@ export function BorrowerDashboard() {
                 </li>
               ))}
             </ul>
+            )}
           </Card>
         </div>
       ) : null}
