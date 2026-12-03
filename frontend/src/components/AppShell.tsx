@@ -4,6 +4,7 @@ import { homeFor, ROLE_LABEL, STAFF_TIER_LABEL, useAuth } from '../lib/auth';
 import { initials } from '../lib/format';
 import { LogoMark } from './ui';
 import { NotificationBell } from './NotificationBell';
+import { BorrowerHeaderSearch } from './BorrowerHeaderSearch';
 
 /**
  * Application shell: responsive sidebar on desktop, slide-over menu on
@@ -192,6 +193,7 @@ export function AppShell() {
           <span className="text-sm font-semibold">SecureMicrofinance</span>
         </Link>
         <div className="flex items-center gap-2">
+          {user?.role === 'borrower' && <BorrowerHeaderSearch compact />}
           {user && <NotificationBell />}
           <button
             type="button"
@@ -227,6 +229,7 @@ export function AppShell() {
           <div className="hidden lg:flex items-center justify-between border-b border-slate-200 bg-white/80 px-8 py-2.5 backdrop-blur">
             <span className="text-xs text-slate-400 font-medium">Secure authenticated session</span>
             <div className="flex items-center gap-3">
+              {user.role === 'borrower' && <BorrowerHeaderSearch />}
               <NotificationBell />
               <span className="text-xs font-medium text-slate-700">
                 {user.fullName} ({ROLE_LABEL[user.role]})

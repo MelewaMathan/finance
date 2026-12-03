@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { formatDate, formatMoney, percentFromBps } from '../../lib/format';
 import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
 
 /** Borrower view of every application and active loan. */
 export function MyLoansPage() {
+  const [searchParams] = useSearchParams();
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const paramQ = searchParams.get('q');
+    if (paramQ !== null) setSearch(paramQ);
+  }, [searchParams]);
 
   useEffect(() => {
     let cancelled = false;
