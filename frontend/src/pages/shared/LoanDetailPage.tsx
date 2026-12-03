@@ -694,7 +694,14 @@ export function LoanDetailPage() {
           </Card>
 
           {canPay ? (
-            <Card title="Record a payment" description="Cash received by staff, or a mobile-money payment the borrower is claiming.">
+            <Card
+              title="Record a payment"
+              description={
+                isStaff
+                  ? 'Cash received by staff, or a mobile-money payment the borrower is claiming.'
+                  : 'Submit a repayment using your mobile-money reference or payment details.'
+              }
+            >
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Amount (KES)" htmlFor="payAmount" hint={`Outstanding ${formatMoney(loan.summary.outstandingCents)}`}>
                   <TextInput
@@ -871,14 +878,20 @@ export function LoanDetailPage() {
         </div>
 
         <div className="space-y-5">
-          {scoreCard}
+          {isStaff ? scoreCard : null}
           {flagsCard}
 
           <Card title="Agreement">
             {loan.agreement ? (
               <div className="space-y-3">
-                <p className="text-sm text-slate-600">The PDF is sealed with a fingerprint stored with the loan.</p>
-                <p className="break-all font-mono text-xs text-slate-500">{loan.agreement.sha256}</p>
+                <p className="text-sm text-slate-600">
+                  {isStaff
+                    ? 'The PDF is sealed with a fingerprint stored with the loan.'
+                    : 'Download your official loan agreement PDF.'}
+                </p>
+                {isStaff ? (
+                  <p className="break-all font-mono text-xs text-slate-500">{loan.agreement.sha256}</p>
+                ) : null}
                 <button
                   type="button"
                   className="btn-brand w-full"
