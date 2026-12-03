@@ -143,7 +143,7 @@ export function ProfilePage() {
           {user.role === 'borrower' ? (
             <form className="space-y-4" onSubmit={onSubmit} noValidate>
               {error ? <Alert>{error}</Alert> : null}
-              {saved ? <Alert tone="info">Profile updated and written to the audit trail.</Alert> : null}
+              {saved ? <Alert tone="info">Profile updated successfully.</Alert> : null}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field
@@ -223,7 +223,7 @@ export function ProfilePage() {
                     aria-describedby="kraPinHint"
                   />
                   <p id="kraPinHint" className="hint">
-                    Your Kenya Revenue Authority PIN. Stored encrypted.{' '}
+                    Your Kenya Revenue Authority PIN.{' '}
                     {profile?.kraPinStored ? `Stored: ${profile.kraPinMasked}` : 'Not stored yet'}
                   </p>
                   {profile?.kraPinStored ? (
@@ -252,7 +252,7 @@ export function ProfilePage() {
                   />
                 </Field>
 
-                <Field label="Monthly income (KES)" htmlFor="income" error={errors.monthlyIncomeCents} hint="Used as alternative data for scoring.">
+                <Field label="Monthly income (KES)" htmlFor="income" error={errors.monthlyIncomeCents} hint="Helps determine your loan limit.">
                   <TextInput
                     id="income"
                     value={income}

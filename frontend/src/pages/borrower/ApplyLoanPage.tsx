@@ -51,7 +51,7 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
       'Fast-track review priority',
       'Flexible short-duration repayment (daily or weekly)',
       'No physical collateral strictly required',
-      'Instant blockchain hash verification',
+      'Instant payment confirmation & receipts',
     ],
   },
   'short-term': {
@@ -77,7 +77,7 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
       'Tailored for merchants and seasonal business stock',
       'Flexible weekly or monthly installments',
       'Informal business collateral accepted',
-      'Builds verified repayment score on-chain',
+      'Builds your repayment history',
     ],
   },
   'long-term': {
@@ -103,7 +103,7 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
       'Higher borrowing limits for growth investments',
       'Extended repayment schedules up to 24 installments',
       'Guarantor and structured asset backing options',
-      'Transparent flat rates with blockchain-anchored contracts',
+      'Transparent flat rates with digital contracts',
     ],
   },
 };
@@ -491,8 +491,7 @@ function LoanApplicationForm({
 
               <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-xs text-slate-500">
-                  Guarantor details are encrypted at rest. Your national ID and phone are already on file and shown
-                  masked to our staff.
+                  Your personal and guarantor details are kept private and secure.
                 </p>
                 <button type="submit" className="btn-brand" disabled={submitting}>
                   {submitting ? 'Submitting…' : `Submit ${product.name} application`}
@@ -545,9 +544,9 @@ function LoanApplicationForm({
 
             <Card title="What happens next">
               <ol className="space-y-3 text-sm text-slate-600">
-                <li>1. Staff verify your identity against the ID on file.</li>
-                <li>2. Staff confirm final terms and issue an agreement PDF sealed with SHA-256 fingerprint.</li>
-                <li>3. Disbursement and every repayment are hashed and anchored on the ledger.</li>
+                <li>1. Staff verify your identity against the details on file.</li>
+                <li>2. Staff confirm final terms and issue your digital loan agreement PDF.</li>
+                <li>3. Disbursement and every repayment generate a verified receipt.</li>
               </ol>
             </Card>
           </div>

@@ -70,7 +70,7 @@ export function BorrowerDashboard() {
     <div>
       <PageHeader
         title={`Karibu, ${user.fullName.split(' ')[0]}`}
-        subtitle="Your borrowing record, repayment schedule and blockchain-verified receipts."
+        subtitle="Your borrowing record, repayment schedule and payment receipts."
         actions={
           <Link to="/borrower/apply" className="btn-brand">
             Apply for a loan
@@ -96,7 +96,7 @@ export function BorrowerDashboard() {
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard label="Profile complete" value={`${completed}/${completeness?.total ?? 5}`} hint="Staff verify identity before approving" tone="brand" />
-        <StatCard label="Monthly income" value={formatMoney(profile?.monthlyIncomeCents ?? null)} hint="Used as alternative credit data" />
+        <StatCard label="Monthly income" value={formatMoney(profile?.monthlyIncomeCents ?? null)} hint="Helps determine your loan limit" />
         <StatCard
           label="Outstanding"
           value={formatMoney(outstanding)}
@@ -170,19 +170,19 @@ export function BorrowerDashboard() {
           </Link>
         </Card>
 
-        <Card title="How your records are protected">
+        <Card title="How your account is protected">
           <ul className="space-y-3 text-sm text-slate-600">
             <li className="flex gap-2">
               <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-              Every repayment is hashed and anchored on a public ledger, so a receipt cannot be quietly altered later.
+              Every repayment generates a verified receipt you can check anytime.
             </li>
             <li className="flex gap-2">
               <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-              Your ID, phone number and KRA PIN are encrypted in the database; sensitive values are masked.
+              Your personal and identity details are kept private and secure.
             </li>
             <li className="flex gap-2">
               <ShieldIcon className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-              A duplicate payment code or a forged reference is flagged automatically and held for review.
+              Duplicate or invalid payment codes are automatically held for review.
             </li>
           </ul>
         </Card>

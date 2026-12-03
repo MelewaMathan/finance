@@ -106,7 +106,7 @@ export function MyLoansPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-mono text-sm font-semibold text-slate-900">{loan.ref}</p>
                     <Badge tone={STATUS_TONE[loan.status]}>{STATUS_LABEL[loan.status]}</Badge>
-                    {loan.agreementSha256 ? <Badge tone="info">Agreement sealed</Badge> : null}
+                    {loan.agreementSha256 ? <Badge tone="info">Agreement ready</Badge> : null}
                   </div>
                   <p className="mt-1 truncate text-sm text-slate-600">{loan.purpose}</p>
                   <p className="mt-1 text-xs text-slate-500">
