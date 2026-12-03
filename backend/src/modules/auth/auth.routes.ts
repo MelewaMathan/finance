@@ -40,18 +40,26 @@ const passwordSchema = z
   .regex(/[A-Za-z]/, 'must contain a letter')
   .regex(/\d/, 'must contain a number');
 
-const registerSchema = z.object({
-  email: emailSchema,
-  password: passwordSchema,
-  fullName: z.string().trim().min(2).max(120),
-  // Borrowers self-register freely. Staff registration requires a valid invite
-  // code (checked in auth.service.ts). Admin accounts cannot be self-registered —
-  // the enum only permits 'borrower' and 'staff'; the backend also rejects 'admin'
-  // explicitly so a crafted request cannot bypass the UI constraint.
-  role: z.enum(['borrower', 'staff']),
-  inviteCode: z.string().max(128).optional(),
-  staffId: z.string().trim().max(80).optional(),
-});
+const registerSchema = z
+  .object({
+    email: emailSchema,
+    password: passwordSchema,
+    fullName: z.string().trim().min(2).max(120),
+    // Borrowers self-register freely. Staff registration requires a valid invite
+    // code (checked in auth.service.ts). Admin accounts cannot be self-registered —
+    // the enum only permits 'borrower' and 'staff'; the backend also rejects 'admin'
+    // explicitly so a crafted request cannot bypass the UI constraint.
+    role: z.enum(['borrower', 'staff']),
+    inviteCode: z.string().max(128).optional(),
+    staffId: z.string().trim().max(80).optional(),
+  })
+  .refine(
+    (data) => data.role !== 'borrower' || /^[^@\s]+@gmail\.com$/i.test(data.email),
+    {
+      path: ['email'],
+      message: 'Borrower email must be a valid @gmail.com address',
+    },
+  );
 
 const loginSchema = z.object({
   email: emailSchema,

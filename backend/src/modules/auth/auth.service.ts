@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { config } from '../../config/env';
 import { query, queryOne, withTransaction } from '../../db/pool';
-import { conflict, locked, unauthorized } from '../../lib/errors';
+import { badRequest, conflict, locked, unauthorized } from '../../lib/errors';
 import { recordAudit } from '../audit/audit.service';
 import type { Role, StaffTier } from '../../types/express';
 import {
@@ -131,6 +131,9 @@ export async function register(
   context: RefreshContext & { requestId?: string },
 ): Promise<AuthResult | StaffRegistrationPending | OtpRequired> {
   const email = normalizeEmail(input.email);
+  if (input.role === 'borrower' && !/^[^@\s]+@gmail\.com$/.test(email)) {
+    throw badRequest('Borrower email must be a valid @gmail.com address');
+  }
   const existing = await queryOne<{ id: string; role: Role; status: string }>(
     'SELECT id, role, status FROM users WHERE email = $1',
     [email],

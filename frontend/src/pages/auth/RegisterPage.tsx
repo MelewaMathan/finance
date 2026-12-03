@@ -42,6 +42,11 @@ export function RegisterPage() {
     setError(null);
     setErrors({});
 
+    if (!isStaffMode && !/^[^@\s]+@gmail\.com$/i.test(email.trim())) {
+      setErrors({ email: 'Please enter a valid @gmail.com email address' });
+      return;
+    }
+
     if (password !== confirm) {
       setErrors({ confirm: 'Passwords do not match' });
       return;
@@ -260,7 +265,12 @@ export function RegisterPage() {
                 </>
               ) : null}
 
-              <Field label="Email address" htmlFor="email" error={errors.email}>
+              <Field
+                label="Email address"
+                htmlFor="email"
+                error={errors.email}
+                hint={!isStaffMode ? 'Borrowers must use a valid @gmail.com address.' : undefined}
+              >
                 <TextInput
                   id="email"
                   type="email"
@@ -268,7 +278,7 @@ export function RegisterPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={isStaffMode ? 'you@example.com' : 'you@gmail.com'}
                 />
               </Field>
 
