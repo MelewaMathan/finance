@@ -147,11 +147,13 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium text-slate-900">{user.fullName}</p>
-            <p className="truncate text-xs text-slate-500">
-              {user.role === 'staff'
-                ? STAFF_TIER_LABEL[user.staffTier ?? 'regular']
-                : ROLE_LABEL[user.role]}
-            </p>
+            {user.role !== 'borrower' ? (
+              <p className="truncate text-xs text-slate-500">
+                {user.role === 'staff'
+                  ? STAFF_TIER_LABEL[user.staffTier ?? 'regular']
+                  : ROLE_LABEL[user.role]}
+              </p>
+            ) : null}
           </div>
         </div>
         <button
@@ -232,7 +234,9 @@ export function AppShell() {
               {user.role === 'borrower' && <BorrowerHeaderSearch />}
               <NotificationBell />
               <span className="text-xs font-medium text-slate-700">
-                {user.fullName} ({ROLE_LABEL[user.role]})
+                {user.role === 'borrower'
+                  ? user.fullName
+                  : `${user.fullName} (${user.role === 'staff' ? STAFF_TIER_LABEL[user.staffTier ?? 'regular'] : ROLE_LABEL[user.role]})`}
               </span>
               <button
                 type="button"

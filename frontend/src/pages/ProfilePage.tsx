@@ -115,24 +115,28 @@ export function ProfilePage() {
               <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Email</dt>
               <dd className="mt-0.5 break-all text-slate-900">{user.email}</dd>
             </div>
-            <div>
-              <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Role</dt>
-              <dd className="mt-1">
-                <Badge tone="info">{ROLE_LABEL[user.role]}</Badge>
-              </dd>
-            </div>
+            {user.role !== 'borrower' ? (
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Role</dt>
+                <dd className="mt-1">
+                  <Badge tone="info">{ROLE_LABEL[user.role]}</Badge>
+                </dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Member since</dt>
               <dd className="mt-0.5 text-slate-900">{formatDate(user.createdAt)}</dd>
             </div>
           </dl>
 
-          <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-            <p className="font-semibold text-slate-700">Encrypted at rest</p>
-            <p className="mt-1">
-              National ID, phone number and KRA PIN are encrypted with AES-256-GCM. The API only returns masked values.
-            </p>
-          </div>
+          {user.role !== 'borrower' ? (
+            <div className="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+              <p className="font-semibold text-slate-700">Encrypted at rest</p>
+              <p className="mt-1">
+                National ID, phone number and KRA PIN are encrypted with AES-256-GCM. The API only returns masked values.
+              </p>
+            </div>
+          ) : null}
         </Card>
 
         <Card title={user.role === 'borrower' ? 'Identity details' : 'Staff profile'} className="lg:col-span-3">
