@@ -767,7 +767,14 @@ export function LoanDetailPage() {
             </Card>
           ) : null}
 
-          <Card title="Money movements" description="Each row carries a canonical payload hash; the badge turns green only when the chain confirms it.">
+          <Card
+            title={isStaff ? 'Money movements' : 'Payment history'}
+            description={
+              isStaff
+                ? 'Each row carries a canonical payload hash; the badge turns green only when the chain confirms it.'
+                : 'Disbursements and repayments recorded on this loan.'
+            }
+          >
             {loan.transactions.length === 0 ? (
               <p className="text-sm text-slate-500">Nothing has moved yet.</p>
             ) : (
@@ -778,15 +785,17 @@ export function LoanDetailPage() {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-medium capitalize text-slate-900">{txn.type}</span>
                         <Badge tone={txn.status === 'cleared' ? 'success' : txn.status === 'held' ? 'danger' : 'warning'}>{txn.status}</Badge>
-                        <VerifiedBadge verified={txn.onchain.verified} />
+                        {isStaff ? <VerifiedBadge verified={txn.onchain.verified} /> : null}
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
                         {formatDateTime(txn.occurredAt)} · {txn.method.replace('_', ' ')}
                         {txn.mobileTxnCode ? ` · ${txn.mobileTxnCode}` : ''}
                       </p>
-                      <p className="mt-1 font-mono text-xs text-slate-400" title={txn.hash ?? undefined}>
-                        {shortHash(txn.hash, 10)}
-                      </p>
+                      {isStaff ? (
+                        <p className="mt-1 font-mono text-xs text-slate-400" title={txn.hash ?? undefined}>
+                          {shortHash(txn.hash, 10)}
+                        </p>
+                      ) : null}
                       {txn.holdReason ? <p className="mt-1 text-xs text-red-600">{txn.holdReason}</p> : null}
                     </div>
                     <p className="text-sm font-semibold text-slate-900">{formatMoney(txn.amountCents)}</p>
@@ -796,10 +805,11 @@ export function LoanDetailPage() {
             )}
           </Card>
 
-          <Card
-            title="Blockchain proof"
-            description="Recomputes each payment hash from the database and, when the ledger is reachable, checks it against the chain."
-          >
+          {isStaff ? (
+            <Card
+              title="Blockchain proof"
+              description="Recomputes each payment hash from the database and, when the ledger is reachable, checks it against the chain."
+            >
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className="btn-brand" disabled={proofBusy} onClick={() => void verifyProof(loan.id)}>
                 {proofBusy ? 'Checking…' : 'Verify against ledger'}
@@ -875,6 +885,7 @@ export function LoanDetailPage() {
               </p>
             )}
           </Card>
+          ) : null}
         </div>
 
         <div className="space-y-5">
