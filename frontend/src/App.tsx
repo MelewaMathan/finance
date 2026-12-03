@@ -16,7 +16,9 @@ import { MyLoansPage } from './pages/borrower/MyLoansPage';
 import { StaffDashboard } from './pages/staff/StaffDashboard';
 import { ApplicationsPage } from './pages/staff/ApplicationsPage';
 import { FraudQueuePage } from './pages/staff/FraudQueuePage';
+import { FraudDeskPage } from './pages/staff/FraudDeskPage';
 import { LoanDetailPage } from './pages/shared/LoanDetailPage';
+import { FraudReportsPage } from './pages/shared/FraudReportsPage';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { TimelinePage } from './pages/admin/TimelinePage';
@@ -32,7 +34,7 @@ function RequireAuth({ children, allowPasswordChange = false }: { children: Reac
   if (status === 'loading') return <FullPageLoader />;
   if (status !== 'authenticated') return <Navigate to="/login" replace />;
   if (mustChangePassword && !allowPasswordChange) return <Navigate to="/set-password" replace />;
-  if (!mustChangePassword && allowPasswordChange && user) return <Navigate to={homeFor(user.role)} replace />;
+  if (!mustChangePassword && allowPasswordChange && user) return <Navigate to={homeFor(user.role, user.staffTier)} replace />;
   return <>{children}</>;
 }
 
@@ -41,7 +43,7 @@ function RequireRole({ role, children }: { role: 'borrower' | 'staff' | 'admin';
   const { user, status } = useAuth();
   if (status === 'loading') return <FullPageLoader />;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== role) return <Navigate to={homeFor(user.role)} replace />;
+  if (user.role !== role) return <Navigate to={homeFor(user.role, user.staffTier)} replace />;
   return <>{children}</>;
 }
 
@@ -57,7 +59,7 @@ function RootRedirect() {
   if (status === 'loading') return <FullPageLoader />;
   if (status === 'anonymous' || !user) return <LandingPage />;
   if (mustChangePassword) return <Navigate to="/set-password" replace />;
-  return <Navigate to={homeFor(user.role)} replace />;
+  return <Navigate to={homeFor(user.role, user.staffTier)} replace />;
 }
 
 export default function App() {
@@ -157,6 +159,22 @@ export default function App() {
             </RequireRole>
           }
         />
+        <Route
+          path="/staff/fraud-desk"
+          element={
+            <RequireRole role="staff">
+              <FraudDeskPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/staff/fraud-reports"
+          element={
+            <RequireRole role="staff">
+              <FraudReportsPage />
+            </RequireRole>
+          }
+        />
 
         <Route
           path="/admin"
@@ -195,6 +213,14 @@ export default function App() {
           element={
             <RequireRole role="admin">
               <AccessRequestsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/admin/fraud-reports"
+          element={
+            <RequireRole role="admin">
+              <FraudReportsPage />
             </RequireRole>
           }
         />

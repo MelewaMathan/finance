@@ -6,7 +6,15 @@ import { auditRequest } from '../audit/audit.service';
 import { isChainEnabled, recordOnChain, TX_TYPE } from '../ledger/chain.client';
 import { getLoan, loadVisibleLoan, type Actor } from '../loans/loan.service';
 import { applyRepayment } from '../repayments/repayment.service';
-import type { FlagQuery, HoldDecisionInput, ResolveFlagInput } from './fraud.schemas';
+import type {
+  CreateEscalationInput,
+  CreateFraudReportInput,
+  FlagQuery,
+  HoldDecisionInput,
+  ResolveFlagInput,
+  RespondFraudReportInput,
+  UpdateEscalationInput,
+} from './fraud.schemas';
 import type { Severity } from './rules.engine';
 
 /**
@@ -175,9 +183,25 @@ async function loadFlagForReview(flagId: string): Promise<FlagRow | null> {
   return row ?? null;
 }
 
+/** Returns true when at least one active Fraud Officer account is assigned. */
+async function hasActiveFraudOfficer(): Promise<boolean> {
+  const row = await queryOne<{ exists: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1
+         FROM users u
+         JOIN staff_profiles sp ON sp.user_id = u.id
+        WHERE u.role = 'staff' AND u.status = 'active' AND sp.staff_tier = 'fraud_officer'
+     ) AS exists`,
+  );
+  return Boolean(row?.exists);
+}
+
 /** Reviewer decision on a single flag. Does not move money. */
 export async function resolveFlag(actor: Actor, flagId: string, input: ResolveFlagInput, req: Request): Promise<FraudFlag> {
   if (actor.role !== 'staff') throw forbidden('Only institution staff can resolve a flag');
+  if (actor.staffTier !== 'fraud_officer' && (await hasActiveFraudOfficer())) {
+    throw forbidden('Only the Fraud Officer can resolve fraud flags. Please notify the Fraud Officer.');
+  }
 
   const row = await loadFlagForReview(flagId);
   // Unknown flag and someone else's flag look identical on purpose.
@@ -217,6 +241,13 @@ export async function resolveFlag(actor: Actor, flagId: string, input: ResolveFl
  */
 export async function resolveHold(actor: Actor, loanId: string, input: HoldDecisionInput, req: Request) {
   if (actor.role !== 'staff') throw forbidden('Only institution staff can release or reject a held movement');
+  if (
+    actor.staffTier !== 'fraud_officer' &&
+    actor.staffTier !== 'finance_manager' &&
+    (await hasActiveFraudOfficer())
+  ) {
+    throw forbidden('Only the Fraud Officer or Finance Manager can release or reject a held movement');
+  }
   const loan = await loadVisibleLoan(actor, loanId);
 
   const held = await queryOne<HeldTxn>(
@@ -429,6 +460,8 @@ export interface FraudSummary {
   heldMovements: number;
   newLast24h: number;
   mlFlags: number;
+  openEscalations: number;
+  openReports: number;
 }
 
 /** Header numbers for the review queue. */
@@ -442,7 +475,7 @@ export async function getFraudSummary(actor: Actor): Promise<FraudSummary> {
       GROUP BY f.severity`,
   );
 
-  const [held, recent, ml] = await Promise.all([
+  const [held, recent, ml, esc, reps] = await Promise.all([
     queryOne<{ count: number }>(
       `SELECT count(*)::int AS count
          FROM transactions t
@@ -461,6 +494,12 @@ export async function getFraudSummary(actor: Actor): Promise<FraudSummary> {
          LEFT JOIN loans l ON l.id = f.loan_id
         WHERE f.status = 'open' AND f.source = 'ml'`,
     ),
+    queryOne<{ count: number }>(
+      `SELECT count(*)::int AS count FROM fraud_escalations WHERE status IN ('open', 'investigating')`,
+    ),
+    queryOne<{ count: number }>(
+      `SELECT count(*)::int AS count FROM fraud_reports WHERE status <> 'resolved'`,
+    ),
   ]);
 
   const bySeverity = { low: 0, medium: 0, high: 0, critical: 0 };
@@ -475,5 +514,493 @@ export async function getFraudSummary(actor: Actor): Promise<FraudSummary> {
     heldMovements: Number(held?.count ?? 0),
     newLast24h: Number(recent?.count ?? 0),
     mlFlags: Number(ml?.count ?? 0),
+    openEscalations: Number(esc?.count ?? 0),
+    openReports: Number(reps?.count ?? 0),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Staff -> Fraud Officer escalations
+// ---------------------------------------------------------------------------
+
+export interface FraudEscalationView {
+  id: string;
+  loanId: string | null;
+  loanRef: string | null;
+  flagId: string | null;
+  flagType: string | null;
+  reportedById: string;
+  reportedByName: string;
+  reportedByTier: string;
+  severity: Severity;
+  title: string;
+  message: string;
+  status: 'open' | 'investigating' | 'resolved';
+  handledByName: string | null;
+  handledAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+}
+
+interface EscalationRow {
+  id: string;
+  loan_id: string | null;
+  loan_ref: string | null;
+  flag_id: string | null;
+  flag_type: string | null;
+  reported_by: string;
+  reported_by_name: string;
+  reported_by_tier: string | null;
+  severity: Severity;
+  title: string;
+  message: string;
+  status: 'open' | 'investigating' | 'resolved';
+  handled_by_name: string | null;
+  handled_at: Date | null;
+  resolution_note: string | null;
+  created_at: Date;
+}
+
+const ESCALATION_SELECT = `
+  SELECT e.id, e.loan_id, l.ref AS loan_ref, e.flag_id, ff.flag_type::text AS flag_type,
+         e.reported_by, rb.full_name AS reported_by_name, sp.staff_tier::text AS reported_by_tier,
+         e.severity, e.title, e.message, e.status,
+         hb.full_name AS handled_by_name, e.handled_at, e.resolution_note, e.created_at
+    FROM fraud_escalations e
+    JOIN users rb ON rb.id = e.reported_by
+    LEFT JOIN staff_profiles sp ON sp.user_id = rb.id
+    LEFT JOIN users hb ON hb.id = e.handled_by
+    LEFT JOIN loans l ON l.id = e.loan_id
+    LEFT JOIN fraud_flags ff ON ff.id = e.flag_id
+`;
+
+function toEscalation(row: EscalationRow): FraudEscalationView {
+  return {
+    id: row.id,
+    loanId: row.loan_id,
+    loanRef: row.loan_ref,
+    flagId: row.flag_id,
+    flagType: row.flag_type,
+    reportedById: row.reported_by,
+    reportedByName: row.reported_by_name,
+    reportedByTier: row.reported_by_tier ?? 'regular',
+    severity: row.severity,
+    title: row.title,
+    message: row.message,
+    status: row.status,
+    handledByName: row.handled_by_name,
+    handledAt: row.handled_at ? new Date(row.handled_at).toISOString() : null,
+    resolutionNote: row.resolution_note,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function listEscalations(actor: Actor, statusFilter?: string): Promise<FraudEscalationView[]> {
+  assertQueueReader(actor);
+  const validStatus =
+    statusFilter && ['open', 'investigating', 'resolved'].includes(statusFilter) ? statusFilter : null;
+
+  const rows = await query<EscalationRow>(
+    `${ESCALATION_SELECT}
+      WHERE ($1::text IS NULL OR e.status = $1)
+      ORDER BY CASE e.status WHEN 'open' THEN 0 WHEN 'investigating' THEN 1 ELSE 2 END,
+               CASE e.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+               e.created_at DESC
+      LIMIT 100`,
+    [validStatus],
+  );
+  return rows.map(toEscalation);
+}
+
+export async function createEscalation(
+  actor: Actor,
+  input: CreateEscalationInput,
+  req: Request,
+): Promise<FraudEscalationView> {
+  if (actor.role !== 'staff') throw forbidden('Only institution staff can notify the Fraud Officer');
+
+  let loanRef: string | null = null;
+  if (input.loanId) {
+    const loan = await loadVisibleLoan(actor, input.loanId);
+    loanRef = loan.ref;
+  }
+
+  if (input.flagId) {
+    const flag = await queryOne<{ id: string }>('SELECT id FROM fraud_flags WHERE id = $1', [input.flagId]);
+    if (!flag) throw notFound('Fraud flag not found');
+  }
+
+  const inserted = await queryOne<{ id: string }>(
+    `INSERT INTO fraud_escalations (loan_id, flag_id, reported_by, severity, title, message)
+     VALUES ($1, $2, $3, $4::flag_severity, $5, $6)
+     RETURNING id`,
+    [input.loanId ?? null, input.flagId ?? null, actor.id, input.severity, input.title, input.message],
+  );
+  if (!inserted) throw new Error('Escalation insert returned no row');
+
+  const sender = await queryOne<{ full_name: string }>('SELECT full_name FROM users WHERE id = $1', [actor.id]);
+  const senderLabel = sender?.full_name ?? 'Staff member';
+  const bodyText = `${senderLabel}${loanRef ? ` (Loan ${loanRef})` : ''}: ${input.message}`;
+
+  // Notify all active Fraud Officers; if none exist yet, notify Finance Managers as fallback.
+  const officers = await query<{ id: string }>(
+    `SELECT u.id
+       FROM users u
+       JOIN staff_profiles sp ON sp.user_id = u.id
+      WHERE u.role = 'staff' AND u.status = 'active' AND sp.staff_tier = 'fraud_officer'`,
+  );
+
+  const targetIds =
+    officers.length > 0
+      ? officers.map((r) => r.id)
+      : (
+          await query<{ id: string }>(
+            `SELECT u.id
+               FROM users u
+               JOIN staff_profiles sp ON sp.user_id = u.id
+              WHERE u.role = 'staff' AND u.status = 'active' AND sp.staff_tier = 'finance_manager'`,
+          )
+        ).map((r) => r.id);
+
+  for (const recipientId of targetIds) {
+    await query(
+      `INSERT INTO alerts (user_id, type, severity, title, body, entity_type, entity_id)
+       VALUES ($1, 'fraud_escalation', $2::flag_severity, $3, $4, $5, $6)`,
+      [recipientId, input.severity, `Staff alert: ${input.title}`, bodyText, input.loanId ? 'loan' : 'escalation', input.loanId ?? inserted.id],
+    );
+    await query(
+      `INSERT INTO notifications (user_id, loan_id, type, title, body)
+       VALUES ($1, $2, 'fraud_escalation', $3, $4)`,
+      [recipientId, input.loanId ?? null, `Fraud alert from staff: ${input.title}`, bodyText],
+    );
+  }
+
+  await auditRequest(req, 'fraud.escalated_to_officer', 'fraud_escalation', inserted.id, {
+    loanId: input.loanId ?? null,
+    loanRef,
+    flagId: input.flagId ?? null,
+    severity: input.severity,
+    title: input.title,
+    notifiedCount: targetIds.length,
+  });
+
+  const row = await queryOne<EscalationRow>(`${ESCALATION_SELECT} WHERE e.id = $1`, [inserted.id]);
+  if (!row) throw new Error('Escalation missing after insert');
+  return toEscalation(row);
+}
+
+export async function updateEscalation(
+  actor: Actor,
+  escalationId: string,
+  input: UpdateEscalationInput,
+  req: Request,
+): Promise<FraudEscalationView> {
+  if (actor.role !== 'staff' || actor.staffTier !== 'fraud_officer') {
+    throw forbidden('Only the Fraud Officer can manage staff fraud notifications');
+  }
+
+  const existing = await queryOne<{ id: string; reported_by: string; loan_id: string | null; title: string }>(
+    'SELECT id, reported_by, loan_id, title FROM fraud_escalations WHERE id = $1',
+    [escalationId],
+  );
+  if (!existing) throw notFound('Fraud escalation not found');
+
+  await query(
+    `UPDATE fraud_escalations
+        SET status = $2, handled_by = $3, handled_at = now(), resolution_note = $4
+      WHERE id = $1`,
+    [escalationId, input.status, actor.id, input.note],
+  );
+
+  // Notify the reporting staff member about the Fraud Officer's update.
+  if (existing.reported_by !== actor.id) {
+    await query(
+      `INSERT INTO notifications (user_id, loan_id, type, title, body)
+       VALUES ($1, $2, 'fraud_escalation_update', $3, $4)`,
+      [
+        existing.reported_by,
+        existing.loan_id,
+        `Fraud Officer update: ${existing.title}`,
+        `Status set to "${input.status}": ${input.note}`,
+      ],
+    );
+  }
+
+  await auditRequest(req, 'fraud.escalation_updated', 'fraud_escalation', escalationId, {
+    status: input.status,
+    note: input.note,
+  });
+
+  const row = await queryOne<EscalationRow>(`${ESCALATION_SELECT} WHERE e.id = $1`, [escalationId]);
+  if (!row) throw new Error('Escalation missing after update');
+  return toEscalation(row);
+}
+
+// ---------------------------------------------------------------------------
+// Fraud Officer -> Finance Manager & Admin Reports
+// ---------------------------------------------------------------------------
+
+export interface FraudReportView {
+  id: string;
+  createdById: string;
+  createdByName: string;
+  recipientScope: 'both' | 'finance_manager' | 'admin';
+  loanId: string | null;
+  loanRef: string | null;
+  flagId: string | null;
+  severity: Severity;
+  title: string;
+  summary: string;
+  recommendedAction: string | null;
+  status: 'open' | 'acknowledged' | 'resolved';
+  managerAcknowledgedByName: string | null;
+  managerAcknowledgedAt: string | null;
+  managerNote: string | null;
+  adminAcknowledgedByName: string | null;
+  adminAcknowledgedAt: string | null;
+  adminNote: string | null;
+  createdAt: string;
+}
+
+interface FraudReportRow {
+  id: string;
+  created_by: string;
+  created_by_name: string;
+  recipient_scope: 'both' | 'finance_manager' | 'admin';
+  loan_id: string | null;
+  loan_ref: string | null;
+  flag_id: string | null;
+  severity: Severity;
+  title: string;
+  summary: string;
+  recommended_action: string | null;
+  status: 'open' | 'acknowledged' | 'resolved';
+  manager_ack_name: string | null;
+  manager_acknowledged_at: Date | null;
+  manager_note: string | null;
+  admin_ack_name: string | null;
+  admin_acknowledged_at: Date | null;
+  admin_note: string | null;
+  created_at: Date;
+}
+
+const REPORT_SELECT = `
+  SELECT r.id, r.created_by, cb.full_name AS created_by_name,
+         r.recipient_scope, r.loan_id, l.ref AS loan_ref, r.flag_id,
+         r.severity, r.title, r.summary, r.recommended_action, r.status,
+         ma.full_name AS manager_ack_name, r.manager_acknowledged_at, r.manager_note,
+         aa.full_name AS admin_ack_name, r.admin_acknowledged_at, r.admin_note,
+         r.created_at
+    FROM fraud_reports r
+    JOIN users cb ON cb.id = r.created_by
+    LEFT JOIN loans l ON l.id = r.loan_id
+    LEFT JOIN users ma ON ma.id = r.manager_acknowledged_by
+    LEFT JOIN users aa ON aa.id = r.admin_acknowledged_by
+`;
+
+function toFraudReport(row: FraudReportRow): FraudReportView {
+  return {
+    id: row.id,
+    createdById: row.created_by,
+    createdByName: row.created_by_name,
+    recipientScope: row.recipient_scope,
+    loanId: row.loan_id,
+    loanRef: row.loan_ref,
+    flagId: row.flag_id,
+    severity: row.severity,
+    title: row.title,
+    summary: row.summary,
+    recommendedAction: row.recommended_action,
+    status: row.status,
+    managerAcknowledgedByName: row.manager_ack_name,
+    managerAcknowledgedAt: row.manager_acknowledged_at ? new Date(row.manager_acknowledged_at).toISOString() : null,
+    managerNote: row.manager_note,
+    adminAcknowledgedByName: row.admin_ack_name,
+    adminAcknowledgedAt: row.admin_acknowledged_at ? new Date(row.admin_acknowledged_at).toISOString() : null,
+    adminNote: row.admin_note,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function listFraudReports(actor: Actor): Promise<FraudReportView[]> {
+  const isAdmin = actor.role === 'admin';
+  const isOfficer = actor.role === 'staff' && actor.staffTier === 'fraud_officer';
+  const isManager = actor.role === 'staff' && actor.staffTier === 'finance_manager';
+
+  if (!isAdmin && !isOfficer && !isManager) {
+    throw forbidden('Only the Fraud Officer, Finance Manager, and Admin can access fraud reports');
+  }
+
+  let where = '';
+  if (isManager) {
+    where = `WHERE r.recipient_scope IN ('both', 'finance_manager')`;
+  } else if (isAdmin) {
+    where = `WHERE r.recipient_scope IN ('both', 'admin')`;
+  }
+
+  const rows = await query<FraudReportRow>(
+    `${REPORT_SELECT}
+     ${where}
+     ORDER BY CASE r.status WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 ELSE 2 END,
+              r.created_at DESC
+     LIMIT 100`,
+  );
+  return rows.map(toFraudReport);
+}
+
+export async function createFraudReport(
+  actor: Actor,
+  input: CreateFraudReportInput,
+  req: Request,
+): Promise<FraudReportView> {
+  if (actor.role !== 'staff' || actor.staffTier !== 'fraud_officer') {
+    throw forbidden('Only the Fraud Officer can submit formal fraud reports');
+  }
+
+  let loanRef: string | null = null;
+  if (input.loanId) {
+    const loan = await loadVisibleLoan(actor, input.loanId);
+    loanRef = loan.ref;
+  }
+  if (input.flagId) {
+    const flag = await queryOne<{ id: string }>('SELECT id FROM fraud_flags WHERE id = $1', [input.flagId]);
+    if (!flag) throw notFound('Fraud flag not found');
+  }
+
+  const inserted = await queryOne<{ id: string }>(
+    `INSERT INTO fraud_reports (created_by, recipient_scope, loan_id, flag_id, severity, title, summary, recommended_action)
+     VALUES ($1, $2, $3, $4, $5::flag_severity, $6, $7, $8)
+     RETURNING id`,
+    [
+      actor.id,
+      input.recipientScope,
+      input.loanId ?? null,
+      input.flagId ?? null,
+      input.severity,
+      input.title,
+      input.summary,
+      input.recommendedAction || null,
+    ],
+  );
+  if (!inserted) throw new Error('Fraud report insert returned no row');
+
+  const officer = await queryOne<{ full_name: string }>('SELECT full_name FROM users WHERE id = $1', [actor.id]);
+  const officerName = officer?.full_name ?? 'Fraud Officer';
+  const notifTitle = `Fraud report (${input.severity}): ${input.title}`;
+  const notifBody = `${officerName}${loanRef ? ` · Loan ${loanRef}` : ''}: ${input.summary.slice(0, 180)}`;
+
+  // Notify Finance Manager(s)
+  if (input.recipientScope === 'both' || input.recipientScope === 'finance_manager') {
+    await query(
+      `INSERT INTO notifications (user_id, loan_id, type, title, body)
+       SELECT u.id, $1, 'fraud_report', $2, $3
+         FROM users u
+         JOIN staff_profiles sp ON sp.user_id = u.id
+        WHERE u.role = 'staff' AND u.status = 'active' AND sp.staff_tier = 'finance_manager'`,
+      [input.loanId ?? null, notifTitle, notifBody],
+    );
+  }
+
+  // Notify Admin(s)
+  if (input.recipientScope === 'both' || input.recipientScope === 'admin') {
+    await query(
+      `INSERT INTO notifications (user_id, loan_id, type, title, body)
+       SELECT id, $1, 'fraud_report', $2, $3
+         FROM users
+        WHERE role = 'admin' AND status = 'active'`,
+      [input.loanId ?? null, notifTitle, notifBody],
+    );
+  }
+
+  await auditRequest(req, 'fraud.report_submitted', 'fraud_report', inserted.id, {
+    recipientScope: input.recipientScope,
+    loanId: input.loanId ?? null,
+    loanRef,
+    flagId: input.flagId ?? null,
+    severity: input.severity,
+    title: input.title,
+  });
+
+  const row = await queryOne<FraudReportRow>(`${REPORT_SELECT} WHERE r.id = $1`, [inserted.id]);
+  if (!row) throw new Error('Fraud report missing after insert');
+  return toFraudReport(row);
+}
+
+export async function respondToFraudReport(
+  actor: Actor,
+  reportId: string,
+  input: RespondFraudReportInput,
+  req: Request,
+): Promise<FraudReportView> {
+  const isAdmin = actor.role === 'admin';
+  const isManager = actor.role === 'staff' && actor.staffTier === 'finance_manager';
+
+  if (!isAdmin && !isManager) {
+    throw forbidden('Only a Finance Manager or Admin can respond to fraud reports');
+  }
+
+  const existing = await queryOne<{
+    id: string;
+    created_by: string;
+    loan_id: string | null;
+    title: string;
+    recipient_scope: 'both' | 'finance_manager' | 'admin';
+    status: string;
+  }>('SELECT id, created_by, loan_id, title, recipient_scope, status FROM fraud_reports WHERE id = $1', [reportId]);
+
+  if (!existing) throw notFound('Fraud report not found');
+  if (isAdmin && existing.recipient_scope === 'finance_manager') {
+    throw forbidden('This report was addressed to the Finance Manager only');
+  }
+  if (isManager && existing.recipient_scope === 'admin') {
+    throw forbidden('This report was addressed to the Admin only');
+  }
+
+  const nextStatus = input.action === 'resolve' ? 'resolved' : existing.status === 'resolved' ? 'resolved' : 'acknowledged';
+
+  if (isAdmin) {
+    await query(
+      `UPDATE fraud_reports
+          SET admin_acknowledged_by = $2,
+              admin_acknowledged_at = now(),
+              admin_note = $3,
+              status = $4
+        WHERE id = $1`,
+      [reportId, actor.id, input.note, nextStatus],
+    );
+  } else {
+    await query(
+      `UPDATE fraud_reports
+          SET manager_acknowledged_by = $2,
+              manager_acknowledged_at = now(),
+              manager_note = $3,
+              status = $4
+        WHERE id = $1`,
+      [reportId, actor.id, input.note, nextStatus],
+    );
+  }
+
+  const responder = await queryOne<{ full_name: string }>('SELECT full_name FROM users WHERE id = $1', [actor.id]);
+  const roleLabel = isAdmin ? 'Admin' : 'Finance Manager';
+  await query(
+    `INSERT INTO notifications (user_id, loan_id, type, title, body)
+     VALUES ($1, $2, 'fraud_report_response', $3, $4)`,
+    [
+      existing.created_by,
+      existing.loan_id,
+      `${roleLabel} ${input.action === 'resolve' ? 'resolved' : 'acknowledged'} report: ${existing.title}`,
+      `${responder?.full_name ?? roleLabel}: ${input.note}`,
+    ],
+  );
+
+  await auditRequest(req, 'fraud.report_responded', 'fraud_report', reportId, {
+    responderRole: isAdmin ? 'admin' : 'finance_manager',
+    action: input.action,
+    status: nextStatus,
+    note: input.note,
+  });
+
+  const row = await queryOne<FraudReportRow>(`${REPORT_SELECT} WHERE r.id = $1`, [reportId]);
+  if (!row) throw new Error('Fraud report missing after update');
+  return toFraudReport(row);
 }

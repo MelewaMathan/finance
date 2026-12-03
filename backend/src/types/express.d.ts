@@ -1,5 +1,5 @@
 export type Role = 'borrower' | 'staff' | 'admin';
-export type StaffTier = 'regular' | 'supervisor' | 'finance_manager';
+export type StaffTier = 'regular' | 'supervisor' | 'finance_manager' | 'fraud_officer';
 
 export interface AuthUser {
   id: string;

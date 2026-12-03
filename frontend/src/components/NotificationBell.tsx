@@ -9,7 +9,22 @@ import {
   type AppNotification,
 } from '../lib/notifications';
 
-/** How often (ms) the bell polls for new unread count while the dropdown is closed. */
+function destinationFor(n: AppNotification, role: string, staffTier?: string | null): { to: string; label: string } | null {
+  if (n.type === 'fraud_report' || n.type === 'fraud_report_response') {
+    if (role === 'admin') return { to: '/admin/fraud-reports', label: 'View report →' };
+    if (role === 'staff' && staffTier === 'fraud_officer') return { to: '/staff/fraud-desk', label: 'Open Fraud Desk →' };
+    if (role === 'staff' && staffTier === 'finance_manager') return { to: '/staff/fraud-reports', label: 'View report →' };
+  }
+  if (n.type === 'fraud_escalation' || n.type === 'fraud_escalation_update' || n.type === 'fraud_alarm') {
+    if (role === 'staff' && staffTier === 'fraud_officer') return { to: '/staff/fraud-desk', label: 'Open Fraud Desk →' };
+    if (role === 'staff') return { to: '/staff/fraud', label: 'View fraud alarms →' };
+  }
+  if (n.loanId) {
+    if (role === 'borrower') return { to: `/borrower/loans/${n.loanId}`, label: 'View loan →' };
+    if (role === 'staff') return { to: `/staff/loans/${n.loanId}`, label: 'View loan →' };
+  }
+  return null;
+}
 const POLL_INTERVAL = 60_000;
 
 function timeAgo(iso: string): string {
@@ -137,15 +152,18 @@ export function NotificationBell() {
                     <p className="mt-0.5 text-xs text-slate-600 leading-snug line-clamp-3">{n.body}</p>
                     <div className="mt-1.5 flex items-center gap-3">
                       <span className="text-[10px] text-slate-400">{timeAgo(n.createdAt)}</span>
-                      {n.loanId && user && user.role !== 'admin' && (
-                        <Link
-                          to={user.role === 'staff' ? `/staff/loans/${n.loanId}` : `/borrower/loans/${n.loanId}`}
-                          className="text-[10px] font-medium text-brand-600 hover:underline"
-                          onClick={() => setOpen(false)}
-                        >
-                          View loan →
-                        </Link>
-                      )}
+                      {(() => {
+                        const dest = user ? destinationFor(n, user.role, user.staffTier) : null;
+                        return dest ? (
+                          <Link
+                            to={dest.to}
+                            className="text-[10px] font-medium text-brand-600 hover:underline"
+                            onClick={() => setOpen(false)}
+                          >
+                            {dest.label}
+                          </Link>
+                        ) : null;
+                      })()}
                       {!n.read && (
                         <button
                           type="button"

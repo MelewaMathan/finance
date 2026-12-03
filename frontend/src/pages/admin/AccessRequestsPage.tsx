@@ -271,6 +271,7 @@ export function AccessRequestsPage() {
                       <option value="regular">Regular Staff</option>
                       <option value="supervisor">Supervisor</option>
                       <option value="finance_manager">Finance Manager</option>
+                      <option value="fraud_officer">Fraud Officer</option>
                     </select>
                     <Badge tone={STATUS_TONE[s.status] ?? 'neutral'}>{s.status}</Badge>
                     {s.status === 'pending' && (

@@ -57,6 +57,53 @@ export interface FraudSummary {
   heldMovements: number;
   newLast24h: number;
   mlFlags: number;
+  openEscalations?: number;
+  openReports?: number;
+}
+
+export type EscalationStatus = 'open' | 'investigating' | 'resolved';
+export type ReportRecipientScope = 'both' | 'finance_manager' | 'admin';
+export type FraudReportStatus = 'open' | 'acknowledged' | 'resolved';
+
+export interface FraudEscalation {
+  id: string;
+  loanId: string | null;
+  loanRef: string | null;
+  flagId: string | null;
+  flagType: string | null;
+  reportedById: string;
+  reportedByName: string;
+  reportedByTier: string;
+  severity: FlagSeverity;
+  title: string;
+  message: string;
+  status: EscalationStatus;
+  handledByName: string | null;
+  handledAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+}
+
+export interface FraudReport {
+  id: string;
+  createdById: string;
+  createdByName: string;
+  recipientScope: ReportRecipientScope;
+  loanId: string | null;
+  loanRef: string | null;
+  flagId: string | null;
+  severity: FlagSeverity;
+  title: string;
+  summary: string;
+  recommendedAction: string | null;
+  status: FraudReportStatus;
+  managerAcknowledgedByName: string | null;
+  managerAcknowledgedAt: string | null;
+  managerNote: string | null;
+  adminAcknowledgedByName: string | null;
+  adminAcknowledgedAt: string | null;
+  adminNote: string | null;
+  createdAt: string;
 }
 
 export interface AlertItem {
@@ -146,4 +193,69 @@ export async function listAlerts(unreadOnly = false): Promise<{ alerts: AlertIte
 export async function markAlertRead(alertId: string): Promise<AlertItem> {
   const body = await api<{ alert: AlertItem }>(`/alerts/${alertId}/read`, { method: 'POST' });
   return body.alert;
+}
+
+export async function listEscalations(status?: EscalationStatus | 'all'): Promise<FraudEscalation[]> {
+  const qs = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+  const body = await api<{ escalations: FraudEscalation[] }>(`/fraud/escalations${qs}`);
+  return body.escalations;
+}
+
+export async function createEscalation(input: {
+  loanId?: string;
+  flagId?: string;
+  severity: FlagSeverity;
+  title: string;
+  message: string;
+}): Promise<FraudEscalation> {
+  const body = await api<{ escalation: FraudEscalation }>('/fraud/escalations', {
+    method: 'POST',
+    body: input,
+  });
+  return body.escalation;
+}
+
+export async function updateEscalationStatus(
+  escalationId: string,
+  status: 'investigating' | 'resolved',
+  note: string,
+): Promise<FraudEscalation> {
+  const body = await api<{ escalation: FraudEscalation }>(`/fraud/escalations/${escalationId}/status`, {
+    method: 'POST',
+    body: { status, note },
+  });
+  return body.escalation;
+}
+
+export async function listFraudReports(): Promise<FraudReport[]> {
+  const body = await api<{ reports: FraudReport[] }>('/fraud/reports');
+  return body.reports;
+}
+
+export async function createFraudReport(input: {
+  recipientScope: ReportRecipientScope;
+  loanId?: string;
+  flagId?: string;
+  severity: FlagSeverity;
+  title: string;
+  summary: string;
+  recommendedAction?: string;
+}): Promise<FraudReport> {
+  const body = await api<{ report: FraudReport }>('/fraud/reports', {
+    method: 'POST',
+    body: input,
+  });
+  return body.report;
+}
+
+export async function respondFraudReport(
+  reportId: string,
+  action: 'acknowledge' | 'resolve',
+  note: string,
+): Promise<FraudReport> {
+  const body = await api<{ report: FraudReport }>(`/fraud/reports/${reportId}/respond`, {
+    method: 'POST',
+    body: { action, note },
+  });
+  return body.report;
 }

@@ -85,7 +85,7 @@ const staffStatusSchema = z.object({
 });
 
 const staffTierSchema = z.object({
-  tier: z.enum(['regular', 'supervisor', 'finance_manager']),
+  tier: z.enum(['regular', 'supervisor', 'finance_manager', 'fraud_officer']),
 });
 
 export const authRouter = Router();

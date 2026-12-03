@@ -23,10 +23,12 @@ import {
   type LoanProofReport,
 } from '../../lib/ledger';
 import {
+  createEscalation,
   flagTypeLabel,
   listLoanFlags,
   SEVERITY_TONE,
   STATUS_TONE as FLAG_STATUS_TONE,
+  type FlagSeverity,
   type FraudFlag,
 } from '../../lib/fraud';
 import {
@@ -84,6 +86,11 @@ export function LoanDetailPage() {
   const [proof, setProof] = useState<LoanProofReport | null>(null);
   const [proofBusy, setProofBusy] = useState(false);
   const [flags, setFlags] = useState<FraudFlag[]>([]);
+  const [escSeverity, setEscSeverity] = useState<FlagSeverity>('high');
+  const [escMessage, setEscMessage] = useState('');
+  const [escBusy, setEscBusy] = useState(false);
+  const [escNotice, setEscNotice] = useState<string | null>(null);
+  const [escError, setEscError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -145,14 +152,17 @@ export function LoanDetailPage() {
 
   const isStaff = user?.role === 'staff';
   const staffTier = user?.staffTier ?? 'regular';
+  const isFraudOfficer = isStaff && staffTier === 'fraud_officer';
   const canVerify = isStaff && staffTier === 'regular' && (loan.status === 'pending' || loan.status === 'under_review');
   const canStaffRecommend =
     isStaff && staffTier === 'regular' && (loan.status === 'pending' || loan.status === 'under_review') && Boolean(loan.identityVerified);
   const canSupervisorRecommend = isStaff && staffTier === 'supervisor' && loan.status === 'supervisor_review';
   const canDecide = isStaff && staffTier === 'finance_manager' && loan.status === 'manager_review';
   const canDisburse = isStaff && staffTier === 'finance_manager' && loan.status === 'approved';
-  const canPay = (user?.role === 'staff' || user?.role === 'borrower') && (loan.status === 'disbursed' || loan.status === 'active');
-  const backTo = isStaff ? '/staff/applications' : '/borrower/loans';
+  const canPay =
+    ((isStaff && !isFraudOfficer) || user?.role === 'borrower') &&
+    (loan.status === 'disbursed' || loan.status === 'active');
+  const backTo = isFraudOfficer ? '/staff/fraud-desk' : isStaff ? '/staff/applications' : '/borrower/loans';
   const isStaffReviewer = isStaff;
 
   const aiAdvice = loan.score
@@ -962,6 +972,61 @@ export function LoanDetailPage() {
               ) : null}
             </dl>
           </Card>
+
+          {isStaff && !isFraudOfficer ? (
+            <Card title="Notify Fraud Officer" description="Spot something suspicious on this loan? Alert the Fraud Officer directly.">
+              <div className="space-y-3">
+                {escError ? <Alert>{escError}</Alert> : null}
+                {escNotice ? <Alert tone="info">{escNotice}</Alert> : null}
+                <Field label="Severity" htmlFor="loanEscSeverity">
+                  <Select
+                    id="loanEscSeverity"
+                    value={escSeverity}
+                    onChange={(e) => setEscSeverity(e.target.value as FlagSeverity)}
+                  >
+                    <option value="critical">Critical</option>
+                    <option value="high">High</option>
+                    <option value="medium">Medium</option>
+                    <option value="low">Low</option>
+                  </Select>
+                </Field>
+                <Field label="Suspicious details" htmlFor="loanEscMsg">
+                  <TextInput
+                    id="loanEscMsg"
+                    value={escMessage}
+                    onChange={(e) => setEscMessage(e.target.value)}
+                    placeholder="Describe the issue for the Fraud Officer"
+                  />
+                </Field>
+                <button
+                  type="button"
+                  className="btn-secondary w-full text-xs"
+                  disabled={escBusy || escMessage.trim().length < 5}
+                  onClick={async () => {
+                    setEscBusy(true);
+                    setEscError(null);
+                    setEscNotice(null);
+                    try {
+                      await createEscalation({
+                        loanId: loan.id,
+                        severity: escSeverity,
+                        title: `Suspicious loan ${loan.ref}`,
+                        message: escMessage.trim(),
+                      });
+                      setEscMessage('');
+                      setEscNotice('Fraud Officer notified about this loan.');
+                    } catch (err) {
+                      setEscError(err instanceof ApiError ? err.message : 'Could not notify Fraud Officer');
+                    } finally {
+                      setEscBusy(false);
+                    }
+                  }}
+                >
+                  {escBusy ? 'Sending…' : 'Notify Fraud Officer'}
+                </button>
+              </div>
+            </Card>
+          ) : null}
 
           {loan.flags.length > 0 ? (
             <Card title="Fraud flags">

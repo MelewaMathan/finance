@@ -97,7 +97,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
 }
 
-export type StaffTier = 'regular' | 'supervisor' | 'finance_manager';
+export type StaffTier = 'regular' | 'supervisor' | 'finance_manager' | 'fraud_officer';
 
 export interface SessionUser {
   id: string;

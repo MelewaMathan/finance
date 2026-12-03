@@ -350,11 +350,11 @@ export function useAuth(): AuthContextValue {
   return context;
 }
 
-/** Landing route per role. */
-export function homeFor(role: SessionUser['role']): string {
+/** Landing route per role (and staff tier). */
+export function homeFor(role: SessionUser['role'], staffTier?: StaffTier | null): string {
   switch (role) {
     case 'staff':
-      return '/staff';
+      return staffTier === 'fraud_officer' ? '/staff/fraud-desk' : '/staff';
     case 'admin':
       return '/admin';
     default:
@@ -372,4 +372,5 @@ export const STAFF_TIER_LABEL: Record<StaffTier, string> = {
   regular: 'Regular Staff',
   supervisor: 'Supervisor',
   finance_manager: 'Finance Manager',
+  fraud_officer: 'Fraud Officer',
 };

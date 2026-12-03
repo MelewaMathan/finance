@@ -34,7 +34,7 @@ export function RegisterPage() {
   const isStaffMode = role === 'staff';
 
   if (status === 'authenticated' && user) {
-    return <Navigate to={mustChangePassword ? '/set-password' : homeFor(user.role)} replace />;
+    return <Navigate to={mustChangePassword ? '/set-password' : homeFor(user.role, user.staffTier)} replace />;
   }
 
   async function onSubmit(event: FormEvent) {

@@ -51,7 +51,7 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
   staff: [
     { to: '/staff', label: 'Dashboard', icon: 'home', end: true },
     { to: '/staff/applications', label: 'Applications', icon: 'file' },
-    { to: '/staff/fraud', label: 'Fraud queue', icon: 'shield' },
+    { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
     { to: '/profile', label: 'My profile', icon: 'user' },
   ],
   admin: [
@@ -59,20 +59,43 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
     { to: '/admin/admins', label: 'Admins', icon: 'user' },
     { to: '/admin/loan-settings', label: 'Loan settings', icon: 'check' },
     { to: '/admin/access-requests', label: 'Access requests', icon: 'shield' },
+    { to: '/admin/fraud-reports', label: 'Fraud reports', icon: 'shield' },
     { to: '/admin/audit', label: 'Audit log', icon: 'report' },
     { to: '/admin/timeline', label: 'Timeline', icon: 'clock' },
     { to: '/admin/integrity', label: 'Integrity checks', icon: 'check' },
   ],
 };
 
+function navItemsForUser(user: { role: 'borrower' | 'staff' | 'admin'; staffTier?: string | null }): NavItem[] {
+  if (user.role === 'staff') {
+    if (user.staffTier === 'fraud_officer') {
+      return [
+        { to: '/staff/fraud-desk', label: 'Fraud Desk', icon: 'shield', end: true },
+        { to: '/profile', label: 'My profile', icon: 'user' },
+      ];
+    }
+    if (user.staffTier === 'finance_manager') {
+      return [
+        { to: '/staff', label: 'Dashboard', icon: 'home', end: true },
+        { to: '/staff/applications', label: 'Applications', icon: 'file' },
+        { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
+        { to: '/staff/fraud-reports', label: 'Fraud reports', icon: 'report' },
+        { to: '/profile', label: 'My profile', icon: 'user' },
+      ];
+    }
+  }
+  return NAV_BY_ROLE[user.role];
+}
+
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const { user, logout } = useAuth();
   if (!user) return null;
+  const items = navItemsForUser(user);
 
   return (
     <div className="flex h-full flex-col justify-between overflow-hidden">
       <div className="shrink-0 mb-4">
-        <Link to={homeFor(user.role)} className="flex items-center gap-3 px-2 py-1" onClick={onNavigate}>
+        <Link to={homeFor(user.role, user.staffTier)} className="flex items-center gap-3 px-2 py-1" onClick={onNavigate}>
           <LogoMark className="h-9 w-9" />
           <span>
             <span className="block text-sm font-semibold text-slate-900">SecureMicrofinance</span>
@@ -82,7 +105,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 space-y-1 overflow-y-auto pr-1" aria-label="Main navigation">
-        {NAV_BY_ROLE[user.role].map((item) => (
+        {items.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
@@ -164,7 +187,7 @@ export function AppShell() {
 
       {/* Mobile header */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden">
-        <Link to={user ? homeFor(user.role) : '/login'} className="flex items-center gap-2">
+        <Link to={user ? homeFor(user.role, user.staffTier) : '/login'} className="flex items-center gap-2">
           <LogoMark className="h-8 w-8" />
           <span className="text-sm font-semibold">SecureMicrofinance</span>
         </Link>

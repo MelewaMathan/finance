@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { Alert, Badge, Card, EmptyState, PageHeader, Select, Spinner, StatCard, TextInput } from '../../components/ui';
+import { Alert, Badge, Card, EmptyState, Field, PageHeader, Select, Spinner, StatCard, TextInput } from '../../components/ui';
+import { useAuth } from '../../lib/auth';
 import { messageOf } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import {
+  createEscalation,
   flagTypeLabel,
   getFraudSummary,
   listAlerts,
+  listEscalations,
   listFlags,
   markAlertRead,
   resolveFlag,
@@ -16,6 +19,7 @@ import {
   type AlertItem,
   type FlagSeverity,
   type FlagStatus,
+  type FraudEscalation,
   type FraudFlag,
   type FraudSummary,
 } from '../../lib/fraud';
@@ -75,8 +79,13 @@ function detailLines(flag: FraudFlag): string[] {
 }
 
 export function FraudQueuePage() {
+  const { user } = useAuth();
+  const isFraudOfficer = user?.role === 'staff' && user.staffTier === 'fraud_officer';
+  const isFinanceManager = user?.role === 'staff' && user.staffTier === 'finance_manager';
+
   const [summary, setSummary] = useState<FraudSummary | null>(null);
   const [alerts, setAlerts] = useState<{ items: AlertItem[]; unread: number }>({ items: [], unread: 0 });
+  const [escalations, setEscalations] = useState<FraudEscalation[]>([]);
   const [flags, setFlags] = useState<FraudFlag[]>([]);
   const [status, setStatus] = useState<StatusFilter>('open');
   const [severity, setSeverity] = useState<FlagSeverity | ''>('');
@@ -86,17 +95,28 @@ export function FraudQueuePage() {
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
+  // Notify Fraud Officer form
+  const [notifyOpen, setNotifyOpen] = useState(false);
+  const [escSeverity, setEscSeverity] = useState<FlagSeverity>('high');
+  const [escTitle, setEscTitle] = useState('');
+  const [escMessage, setEscMessage] = useState('');
+  const [escLoanId, setEscLoanId] = useState('');
+  const [escFlagId, setEscFlagId] = useState('');
+  const [escBusy, setEscBusy] = useState(false);
+
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [nextSummary, nextFlags, inbox] = await Promise.all([
+      const [nextSummary, nextFlags, inbox, nextEsc] = await Promise.all([
         getFraudSummary(),
         listFlags({ status, severity: severity || undefined }),
         listAlerts(false),
+        listEscalations('all').catch(() => [] as FraudEscalation[]),
       ]);
       setSummary(nextSummary);
       setFlags(nextFlags);
       setAlerts({ items: inbox.alerts, unread: inbox.unread });
+      setEscalations(nextEsc);
       if (!silent) setError(null);
     } catch (caught) {
       if (!silent) setError(messageOf(caught));
@@ -129,12 +149,48 @@ export function FraudQueuePage() {
     setError(null);
     try {
       setFlash(await action());
-      await load();
+      await load(true);
     } catch (caught) {
       setError(messageOf(caught));
     } finally {
       setBusy(null);
     }
+  }
+
+  async function submitEscalation(event: FormEvent) {
+    event.preventDefault();
+    setEscBusy(true);
+    setError(null);
+    try {
+      await createEscalation({
+        severity: escSeverity,
+        title: escTitle.trim(),
+        message: escMessage.trim(),
+        loanId: escLoanId.trim() || undefined,
+        flagId: escFlagId.trim() || undefined,
+      });
+      setFlash('Fraud Officer has been notified.');
+      setEscTitle('');
+      setEscMessage('');
+      setEscLoanId('');
+      setEscFlagId('');
+      setNotifyOpen(false);
+      await load(true);
+    } catch (caught) {
+      setError(messageOf(caught));
+    } finally {
+      setEscBusy(false);
+    }
+  }
+
+  function prefillNotify(opts: { title: string; severity: FlagSeverity; message?: string; loanId?: string | null; flagId?: string | null }) {
+    setEscTitle(opts.title);
+    setEscSeverity(opts.severity);
+    setEscMessage(opts.message ?? '');
+    setEscLoanId(opts.loanId ?? '');
+    setEscFlagId(opts.flagId ?? '');
+    setNotifyOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function noteFor(id: string): string {
@@ -144,20 +200,87 @@ export function FraudQueuePage() {
   return (
     <div>
       <PageHeader
-        title="Fraud review"
-        subtitle="Rules and the anomaly model raise flags. A person decides — and money stays parked until they do."
+        title="Fraud alarms & escalation"
+        subtitle="Receive automatic fraud alarms and notify the Fraud Officer in charge for investigation and resolution."
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
               Live · auto-updating
             </span>
-            <button type="button" className="btn-secondary" onClick={() => void load()} disabled={loading}>
-              Refresh
-            </button>
+            {isFraudOfficer ? (
+              <Link to="/staff/fraud-desk" className="btn-primary text-xs">
+                Open Fraud Officer Desk →
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className="btn-primary text-xs"
+                onClick={() => setNotifyOpen((o) => !o)}
+              >
+                {notifyOpen ? 'Close notice form' : 'Notify Fraud Officer'}
+              </button>
+            )}
           </div>
         }
       />
+
+      {notifyOpen && !isFraudOfficer ? (
+        <Card
+          className="mb-5"
+          title="Notify Fraud Officer"
+          description="Send a direct fraud alarm to the staff member in charge of fraud."
+        >
+          <form className="space-y-4" onSubmit={submitEscalation}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Alert title" htmlFor="escTitle">
+                <TextInput
+                  id="escTitle"
+                  required
+                  minLength={3}
+                  maxLength={150}
+                  value={escTitle}
+                  onChange={(e) => setEscTitle(e.target.value)}
+                  placeholder="e.g. Suspicious M-Pesa receipt or identity mismatch"
+                />
+              </Field>
+              <Field label="Severity" htmlFor="escSeverity">
+                <Select
+                  id="escSeverity"
+                  value={escSeverity}
+                  onChange={(e) => setEscSeverity(e.target.value as FlagSeverity)}
+                >
+                  <option value="critical">Critical</option>
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </Select>
+              </Field>
+            </div>
+            <Field label="Details for Fraud Officer" htmlFor="escMessage">
+              <textarea
+                id="escMessage"
+                required
+                minLength={5}
+                maxLength={1000}
+                rows={3}
+                value={escMessage}
+                onChange={(e) => setEscMessage(e.target.value)}
+                placeholder="Explain what looks suspicious and what action the Fraud Officer should check."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none"
+              />
+            </Field>
+            <div className="flex gap-2">
+              <button type="submit" className="btn-primary text-xs" disabled={escBusy}>
+                {escBusy ? 'Sending…' : 'Send alert to Fraud Officer'}
+              </button>
+              <button type="button" className="btn-ghost text-xs" onClick={() => setNotifyOpen(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
 
       {error ? (
         <div className="mb-4">
@@ -210,21 +333,39 @@ export function FraudQueuePage() {
                     <p className="mt-1 text-sm text-slate-600">{alert.body}</p>
                     <p className="mt-1 text-xs text-slate-400">{formatDateTime(alert.createdAt)}</p>
                   </div>
-                  {alert.readAt ? null : (
-                    <button
-                      type="button"
-                      className="text-xs font-semibold text-brand-700 hover:underline"
-                      onClick={() =>
-                        void run(alert.id, async () => {
-                          await markAlertRead(alert.id);
-                          return 'Alert marked as read.';
-                        })
-                      }
-                      disabled={busy === alert.id}
-                    >
-                      Mark read
-                    </button>
-                  )}
+                  <div className="flex shrink-0 items-center gap-3">
+                    {!isFraudOfficer ? (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-amber-700 hover:underline"
+                        onClick={() =>
+                          prefillNotify({
+                            title: alert.title,
+                            severity: alert.severity,
+                            message: alert.body,
+                            loanId: alert.entityType === 'loan' ? alert.entityId : null,
+                          })
+                        }
+                      >
+                        Notify Fraud Officer
+                      </button>
+                    ) : null}
+                    {alert.readAt ? null : (
+                      <button
+                        type="button"
+                        className="text-xs font-semibold text-brand-700 hover:underline"
+                        onClick={() =>
+                          void run(alert.id, async () => {
+                            await markAlertRead(alert.id);
+                            return 'Alert marked as read.';
+                          })
+                        }
+                        disabled={busy === alert.id}
+                      >
+                        Mark read
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -334,7 +475,7 @@ export function FraudQueuePage() {
                 </p>
               ) : null}
 
-              {canAct ? (
+              {canAct && (isFraudOfficer || (isFinanceManager && heldHere)) ? (
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   <TextInput
                     aria-label="Reviewer note"
@@ -343,32 +484,36 @@ export function FraudQueuePage() {
                     onChange={(event) => setNotes((current) => ({ ...current, [flag.id]: event.target.value }))}
                   />
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={noteTooShort || isBusy}
-                      onClick={() =>
-                        void run(flag.id, async () => {
-                          await resolveFlag(flag.id, 'cleared', note.trim());
-                          return 'Flag cleared. The payment stays held until you release it.';
-                        })
-                      }
-                    >
-                      Clear flag
-                    </button>
-                    <button
-                      type="button"
-                      className="btn-secondary"
-                      disabled={noteTooShort || isBusy}
-                      onClick={() =>
-                        void run(flag.id, async () => {
-                          await resolveFlag(flag.id, 'confirmed', note.trim());
-                          return 'Flag confirmed as fraud.';
-                        })
-                      }
-                    >
-                      Confirm fraud
-                    </button>
+                    {isFraudOfficer ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={noteTooShort || isBusy}
+                          onClick={() =>
+                            void run(flag.id, async () => {
+                              await resolveFlag(flag.id, 'cleared', note.trim());
+                              return 'Flag cleared. The payment stays held until you release it.';
+                            })
+                          }
+                        >
+                          Clear flag
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          disabled={noteTooShort || isBusy}
+                          onClick={() =>
+                            void run(flag.id, async () => {
+                              await resolveFlag(flag.id, 'confirmed', note.trim());
+                              return 'Flag confirmed as fraud.';
+                            })
+                          }
+                        >
+                          Confirm fraud
+                        </button>
+                      </>
+                    ) : null}
 
                     {heldHere && flag.loanId ? (
                       <>
@@ -405,6 +550,27 @@ export function FraudQueuePage() {
                     A note of at least 5 characters is required. Clearing a flag does not move money — releasing it does.
                   </p>
                 </div>
+              ) : canAct && !isFraudOfficer ? (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <p className="text-xs text-slate-500">
+                    This flag awaits Fraud Officer investigation.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn-secondary text-xs"
+                    onClick={() =>
+                      prefillNotify({
+                        title: `${flagTypeLabel(flag.flagType)}${flag.loanRef ? ` (${flag.loanRef})` : ''}`,
+                        severity: flag.severity,
+                        message: detailLines(flag).join(' '),
+                        loanId: flag.loanId,
+                        flagId: flag.id,
+                      })
+                    }
+                  >
+                    Notify Fraud Officer
+                  </button>
+                </div>
               ) : null}
             </Card>
           );
@@ -415,6 +581,38 @@ export function FraudQueuePage() {
         <p className="mt-4 text-xs text-slate-500">
           {heldCount} of the flags shown have money parked. Held rows are excluded from the schedule until released.
         </p>
+      ) : null}
+
+      {escalations.length > 0 ? (
+        <div className="mt-6">
+          <Card
+            title="Recent Notifications Sent to Fraud Officer"
+            description="Track alarms escalated by staff and the Fraud Officer's resolution."
+          >
+            <div className="divide-y divide-slate-100">
+              {escalations.slice(0, 10).map((esc) => (
+                <div key={esc.id} className="py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge tone={SEVERITY_TONE[esc.severity]}>{esc.severity}</Badge>
+                      <Badge tone={esc.status === 'resolved' ? 'success' : esc.status === 'investigating' ? 'info' : 'warning'}>
+                        {esc.status}
+                      </Badge>
+                      <span className="text-sm font-semibold text-slate-900">{esc.title}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600">{esc.message}</p>
+                    {esc.resolutionNote ? (
+                      <p className="mt-1 text-xs text-slate-500">
+                        Fraud Officer note: {esc.resolutionNote}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="text-xs text-slate-400 shrink-0">{formatDateTime(esc.createdAt)}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Badge, Card, PageHeader, StatCard } from '../../components/ui';
 import { STAFF_TIER_LABEL, useAuth } from '../../lib/auth';
 import { formatMoney } from '../../lib/format';
@@ -49,6 +49,7 @@ export function StaffDashboard() {
   }, [loadCounts]);
 
   if (!user) return null;
+  if (user.staffTier === 'fraud_officer') return <Navigate to="/staff/fraud-desk" replace />;
 
   return (
     <div>
@@ -104,9 +105,20 @@ export function StaffDashboard() {
                 <p className="text-xs text-slate-500">High and critical flags block clearing automatically.</p>
               </div>
               <Link to="/staff/fraud" className="text-sm font-semibold text-brand-700 hover:underline">
-                Open queue →
+                Open alarms →
               </Link>
             </div>
+            {user.staffTier === 'finance_manager' ? (
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-medium text-slate-900">Fraud Officer reports</p>
+                  <p className="text-xs text-slate-500">Review and respond to fraud investigation reports escalated to you.</p>
+                </div>
+                <Link to="/staff/fraud-reports" className="text-sm font-semibold text-brand-700 hover:underline">
+                  View reports →
+                </Link>
+              </div>
+            ) : null}
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-sm font-medium text-slate-900">Audit visibility</p>

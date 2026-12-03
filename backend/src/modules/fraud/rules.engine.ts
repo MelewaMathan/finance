@@ -80,15 +80,34 @@ export async function raiseFlag(draft: FlagDraft): Promise<{ id: string; created
   return { id: existing?.id ?? '', created: false };
 }
 
-/** Sends an in-app alert to institution staff. */
-export async function alertStaff(loanId: string, title: string, body: string, severity: Severity): Promise<void> {
+/** Sends an in-app fraud alarm (alerts + bell notifications) to all active institution staff. */
+export async function alertStaff(
+  loanId: string | null,
+  title: string,
+  body: string,
+  severity: Severity,
+): Promise<void> {
   await query(
     `INSERT INTO alerts (user_id, type, severity, title, body, entity_type, entity_id)
-     SELECT id, $1, $2, $3, $4, 'loan', $5
+     SELECT id, $1, $2, $3, $4, $5, $6
        FROM users
       WHERE role = 'staff' AND status = 'active'`,
-    ['fraud_flag', severity, title, body, loanId],
+    ['fraud_flag', severity, title, body, loanId ? 'loan' : 'system', loanId],
   );
+
+  // Also push to the header notification bell so all staff receive fraud alarms immediately.
+  try {
+    await query(
+      `INSERT INTO notifications (user_id, loan_id, type, title, body)
+       SELECT id, $1, 'fraud_alarm', $2, $3
+         FROM users
+        WHERE role = 'staff' AND status = 'active'`,
+      [loanId, `Fraud alarm: ${title}`, body],
+    );
+  } catch (err) {
+    // Keep rule detection resilient if notifications table is not migrated yet in older test envs.
+    console.warn('[fraud] could not insert bell notification:', (err as Error).message);
+  }
 }
 
 /**
@@ -135,7 +154,15 @@ export async function detectIdentityConflicts(input: {
         dedupeKey: `identity:${check.column}:${check.value}`,
       };
       const result = await raiseFlag(draft);
-      if (result.created) drafts.push(draft);
+      if (result.created) {
+        drafts.push(draft);
+        await alertStaff(
+          null,
+          `Identity conflict (${check.label})`,
+          `A borrower profile shares the same ${check.label} with ${duplicates.length} other account(s). Review required.`,
+          'critical',
+        );
+      }
     }
   }
 
@@ -167,7 +194,15 @@ export async function detectReferenceIssues(input: {
       dedupeKey: `malformed:${input.transactionId}`,
     };
     const result = await raiseFlag(draft);
-    if (result.created) drafts.push(draft);
+    if (result.created) {
+      drafts.push(draft);
+      await alertStaff(
+        input.loanId,
+        'Malformed payment reference',
+        `Reference ${input.codeNorm} failed validation checks (${validation.reason ?? 'invalid format'}).`,
+        'high',
+      );
+    }
   }
 
   // Reuse of the same mobile-money receipt is the classic double-claim fraud.
@@ -199,13 +234,15 @@ export async function detectReferenceIssues(input: {
       dedupeKey: `dupcode:${input.codeNorm}`,
     };
     const result = await raiseFlag(draft);
-    if (result.created) drafts.push(draft);
-    if (result.created && crossLoan) {
+    if (result.created) {
+      drafts.push(draft);
       await alertStaff(
         input.loanId,
-        'Duplicate mobile-money reference',
-        `Receipt ${input.codeNorm} has already been used on another loan. Disbursement/repayment is held for review.`,
-        'critical',
+        crossLoan ? 'Duplicate mobile-money reference' : 'Repeated mobile-money reference',
+        crossLoan
+          ? `Receipt ${input.codeNorm} has already been used on another loan. Disbursement/repayment is held for review.`
+          : `Receipt ${input.codeNorm} was submitted multiple times on this loan and requires fraud review.`,
+        crossLoan ? 'critical' : 'high',
       );
     }
   }
@@ -244,6 +281,14 @@ export async function detectRapidApplications(input: {
     dedupeKey: `rapid:${input.borrowerId}:${Math.floor(Date.now() / (windowHours * 3600 * 1000))}`,
   };
   const result = await raiseFlag(draft);
+  if (result.created) {
+    await alertStaff(
+      input.loanId,
+      'Rapid repeated loan applications',
+      `Borrower submitted ${count + 1} applications within ${windowHours} hours (threshold: ${maxLoans}).`,
+      draft.severity,
+    );
+  }
   return result.created ? [draft] : [];
 }
 
@@ -270,5 +315,13 @@ export async function detectDuplicateDisbursement(input: {
     dedupeKey: `dupdisb:${input.loanId}`,
   };
   const result = await raiseFlag(draft);
+  if (result.created) {
+    await alertStaff(
+      input.loanId,
+      'Duplicate disbursement attempt',
+      'A second disbursement attempt was detected on a loan that already has a disbursement record.',
+      'critical',
+    );
+  }
   return result.created ? [draft] : [];
 }

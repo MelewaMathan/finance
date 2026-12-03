@@ -4,18 +4,28 @@ import { validate } from '../../middleware/validate';
 import { idParamSchema } from '../loans/loan.schemas';
 import {
   alertQuerySchema,
+  createEscalationSchema,
+  createFraudReportSchema,
   flagQuerySchema,
   holdDecisionSchema,
   resolveFlagSchema,
+  respondFraudReportSchema,
+  updateEscalationSchema,
 } from './fraud.schemas';
 import {
+  createEscalation,
+  createFraudReport,
   getFraudSummary,
   listAlerts,
+  listEscalations,
   listFlags,
+  listFraudReports,
   listLoanFlags,
   markAlertRead,
   resolveFlag,
   resolveHold,
+  respondToFraudReport,
+  updateEscalation,
 } from './fraud.service';
 
 /**
@@ -80,3 +90,68 @@ fraudRouter.post('/alerts/:id/read', requireAuth, validate(idParamSchema, 'param
   const alert = await markAlertRead(req.user!, req.params.id as string);
   res.json({ alert });
 });
+
+// ---------------------------------------------------------------------------
+// Staff -> Fraud Officer escalations
+// ---------------------------------------------------------------------------
+
+fraudRouter.get('/fraud/escalations', requireAuth, requireRole('staff', 'admin'), async (req, res) => {
+  const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+  const escalations = await listEscalations(req.user!, status);
+  res.json({ escalations, count: escalations.length });
+});
+
+fraudRouter.post(
+  '/fraud/escalations',
+  requireAuth,
+  requireRole('staff'),
+  validate(createEscalationSchema, 'body'),
+  async (req, res) => {
+    const escalation = await createEscalation(req.user!, req.body, req);
+    res.status(201).json({ escalation });
+  },
+);
+
+fraudRouter.post(
+  '/fraud/escalations/:id/status',
+  requireAuth,
+  requireRole('staff'),
+  validate(idParamSchema, 'params'),
+  validate(updateEscalationSchema, 'body'),
+  async (req, res) => {
+    const escalation = await updateEscalation(req.user!, req.params.id as string, req.body, req);
+    res.json({ escalation });
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Fraud Officer -> Finance Manager & Admin reports
+// ---------------------------------------------------------------------------
+
+fraudRouter.get('/fraud/reports', requireAuth, requireRole('staff', 'admin'), async (req, res) => {
+  const reports = await listFraudReports(req.user!);
+  res.json({ reports, count: reports.length });
+});
+
+fraudRouter.post(
+  '/fraud/reports',
+  requireAuth,
+  requireRole('staff'),
+  validate(createFraudReportSchema, 'body'),
+  async (req, res) => {
+    const report = await createFraudReport(req.user!, req.body, req);
+    res.status(201).json({ report });
+  },
+);
+
+fraudRouter.post(
+  '/fraud/reports/:id/respond',
+  requireAuth,
+  requireRole('staff', 'admin'),
+  validate(idParamSchema, 'params'),
+  validate(respondFraudReportSchema, 'body'),
+  async (req, res) => {
+    const report = await respondToFraudReport(req.user!, req.params.id as string, req.body, req);
+    res.json({ report });
+  },
+);

@@ -35,4 +35,36 @@ export const alertQuerySchema = z.object({
   unread: z.enum(['true', 'false']).default('false'),
 });
 
+export const createEscalationSchema = z.object({
+  loanId: z.string().uuid('must be a valid loan id').optional(),
+  flagId: z.string().uuid('must be a valid flag id').optional(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).default('high'),
+  title: z.string().trim().min(3, 'provide a short title').max(150),
+  message: z.string().trim().min(5, 'describe what looks suspicious').max(1000),
+});
+
+export const updateEscalationSchema = z.object({
+  status: z.enum(['investigating', 'resolved']),
+  note: z.string().trim().min(5, 'explain the action taken').max(500),
+});
+
+export const createFraudReportSchema = z.object({
+  recipientScope: z.enum(['both', 'finance_manager', 'admin']).default('both'),
+  loanId: z.string().uuid('must be a valid loan id').optional(),
+  flagId: z.string().uuid('must be a valid flag id').optional(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).default('high'),
+  title: z.string().trim().min(3, 'provide a report title').max(150),
+  summary: z.string().trim().min(10, 'provide investigation details').max(2000),
+  recommendedAction: z.string().trim().max(1000).optional(),
+});
+
+export const respondFraudReportSchema = z.object({
+  action: z.enum(['acknowledge', 'resolve']),
+  note: z.string().trim().min(3, 'provide a response note').max(1000),
+});
+
 export type AlertQuery = z.infer<typeof alertQuerySchema>;
+export type CreateEscalationInput = z.infer<typeof createEscalationSchema>;
+export type UpdateEscalationInput = z.infer<typeof updateEscalationSchema>;
+export type CreateFraudReportInput = z.infer<typeof createFraudReportSchema>;
+export type RespondFraudReportInput = z.infer<typeof respondFraudReportSchema>;
