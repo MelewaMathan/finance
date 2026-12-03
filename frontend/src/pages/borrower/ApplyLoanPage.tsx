@@ -11,7 +11,6 @@ export interface LoanProductConfig {
   name: string;
   badge: string;
   badgeTone: 'warning' | 'info' | 'success';
-  icon: string;
   tagline: string;
   description: string;
   typicalRange: string;
@@ -33,7 +32,6 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
     name: 'Emergency Loan',
     badge: 'Express 24h Review',
     badgeTone: 'warning',
-    icon: '⚡',
     tagline: 'Urgent financial relief for unexpected emergencies & medical needs',
     description:
       'Fast-track financing designed for urgent unforeseen expenses including medical bills, family emergencies, or critical equipment repairs.',
@@ -59,7 +57,6 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
     name: 'Short-Term Loan',
     badge: 'Working Capital',
     badgeTone: 'info',
-    icon: '💼',
     tagline: 'Working capital to restock business inventory & manage cash flow',
     description:
       'Flexible credit tailored for market traders, retail shops, and small businesses needing quick inventory turnover and operating liquidity.',
@@ -85,7 +82,6 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
     name: 'Long-Term Loan',
     badge: 'Asset & Growth',
     badgeTone: 'success',
-    icon: '🚀',
     tagline: 'Capital expansion for business equipment & development investments',
     description:
       'Substantial funding for capital asset acquisition, commercial premise renovations, farm machinery, or multi-month growth projects.',
@@ -181,8 +177,7 @@ export function ApplyLoanPage() {
                   className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:border-brand-500 hover:shadow-md"
                 >
                   <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-3xl">{item.icon}</span>
+                    <div>
                       <Badge tone={item.badgeTone}>{item.badge}</Badge>
                     </div>
 
