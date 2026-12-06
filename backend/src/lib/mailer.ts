@@ -2,11 +2,12 @@
  * Email delivery service.
  *
  * Priority order:
- *  1. SMTP (Gmail / Brevo / any SMTP server) — when SMTP_USER + SMTP_PASS are set.
- *     If SMTP_HOST is omitted, defaults to Gmail (smtp.gmail.com:465 SSL),
- *     so only SMTP_USER and a Google App Password in SMTP_PASS are needed.
- *  2. Resend (https://resend.com) — when RESEND_API_KEY is set.
- *  3. Dev console fallback — prints the OTP preview to logs when neither is set.
+ *  1. Brevo HTTP API (https://api.brevo.com/v3/smtp/email) — when BREVO_API_KEY is set.
+ *     Uses HTTPS (port 443), so it works on Render Free Tier where SMTP ports
+ *     (25/465/587) are blocked, and sends from your verified Gmail with no domain needed.
+ *  2. SMTP (Gmail / any SMTP server) — when SMTP_USER + SMTP_PASS are set.
+ *  3. Resend (https://resend.com) — when RESEND_API_KEY is set.
+ *  4. Dev console fallback — prints the OTP preview to logs when none are set.
  */
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
@@ -61,6 +62,39 @@ export async function sendMail(options: {
   html: string;
   text: string;
 }): Promise<void> {
+  const brevoKey = process.env.BREVO_API_KEY?.trim();
+  if (brevoKey) {
+    const senderEmail =
+      process.env.BREVO_SENDER_EMAIL?.trim() ||
+      process.env.SMTP_USER?.trim() ||
+      'rotichmathan@gmail.com';
+    const senderName = process.env.BREVO_SENDER_NAME?.trim() || 'SecureMicrofinance';
+
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: options.to }],
+        subject: options.subject,
+        htmlContent: options.html,
+        textContent: options.text,
+      }),
+    });
+
+    if (!response.ok) {
+      const errBody = (await response.json().catch(() => null)) as { message?: string } | null;
+      const msg = errBody?.message ?? `HTTP ${response.status}`;
+      console.error('[mailer] Brevo API error:', msg);
+      throw new AppError(503, 'EMAIL_DELIVERY_FAILED', `Could not send verification email via Brevo: ${msg}`);
+    }
+    return;
+  }
+
   const smtp = getSmtpTransport();
   if (smtp) {
     try {
@@ -96,7 +130,7 @@ export async function sendMail(options: {
         throw new AppError(
           503,
           'EMAIL_DELIVERY_RESTRICTED',
-          'OTP email could not be sent: Resend is in test mode (onboarding@resend.dev) and only delivers to your own Resend email. Set SMTP_USER and SMTP_PASS (Gmail App Password) on Render or verify a domain at resend.com/domains.',
+          'OTP email could not be sent: Resend is in test mode (onboarding@resend.dev) and only delivers to your own Resend email.',
         );
       }
       throw new AppError(503, 'EMAIL_DELIVERY_FAILED', `Could not send verification email: ${msg}`);
@@ -105,7 +139,7 @@ export async function sendMail(options: {
   }
 
   // Dev fallback — log to console so you can still see the OTP during local development.
-  console.log('[mailer] No SMTP or RESEND_API_KEY set — email not sent. Preview:');
+  console.log('[mailer] No BREVO_API_KEY, SMTP, or RESEND_API_KEY set — email not sent. Preview:');
   console.log(`  To:      ${options.to}`);
   console.log(`  Subject: ${options.subject}`);
   console.log(`  Body:    ${options.text}`);
