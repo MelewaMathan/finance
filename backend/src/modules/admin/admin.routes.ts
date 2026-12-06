@@ -37,6 +37,7 @@ const loanSettingsSchema = z
     maxInstallments: z.number().int().min(1).max(365),
     allowedFrequencies: z.array(z.enum(['daily', 'weekly', 'monthly'])).min(1).max(3),
     institutionName: z.string().trim().min(2).max(120),
+    mpesaReceiverPhone: z.string().trim().min(9).max(20).optional(),
   })
   .refine((value) => value.minPrincipalCents <= value.maxPrincipalCents, {
     message: 'Minimum amount cannot exceed maximum amount',

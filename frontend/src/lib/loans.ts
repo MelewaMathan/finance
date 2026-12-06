@@ -153,6 +153,7 @@ export interface InstitutionLoanSettings {
   maxInstallments: number;
   allowedFrequencies: Frequency[];
   institutionName: string;
+  mpesaReceiverPhone?: string;
 }
 
 export interface LoanPage {
@@ -356,6 +357,8 @@ export interface StkPushResponse {
   phoneMasked: string;
   amountCents: number;
   paybill: string;
+  receiverPhone?: string;
+  institutionName?: string;
   accountRef: string;
   customerMessage: string;
 }

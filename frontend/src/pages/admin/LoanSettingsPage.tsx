@@ -11,6 +11,7 @@ import {
 
 interface FormValues {
   institutionName: string;
+  mpesaReceiverPhone: string;
   interestPercent: string;
   minAmount: string;
   maxAmount: string;
@@ -23,6 +24,7 @@ const FREQUENCIES: Frequency[] = ['daily', 'weekly', 'monthly'];
 function toForm(settings: InstitutionLoanSettings): FormValues {
   return {
     institutionName: settings.institutionName,
+    mpesaReceiverPhone: settings.mpesaReceiverPhone ?? '0748259528',
     interestPercent: (settings.interestRateBps / 100).toFixed(2),
     minAmount: (settings.minPrincipalCents / 100).toString(),
     maxAmount: (settings.maxPrincipalCents / 100).toString(),
@@ -90,6 +92,7 @@ export function LoanSettingsPage() {
     }
     return {
       institutionName: values.institutionName.trim(),
+      mpesaReceiverPhone: values.mpesaReceiverPhone.trim() || '0748259528',
       interestRateBps: Math.round(rate * 100),
       minPrincipalCents: Math.round(minAmount * 100),
       maxPrincipalCents: Math.round(maxAmount * 100),
@@ -137,6 +140,21 @@ export function LoanSettingsPage() {
                 maxLength={120}
                 value={values.institutionName}
                 onChange={(event) => update('institutionName', event.target.value)}
+              />
+            </Field>
+            <Field
+              label="Finance Manager M-Pesa receiving number"
+              htmlFor="mpesaReceiverPhone"
+              hint="Displayed as the receiving M-Pesa number for borrower repayments."
+            >
+              <TextInput
+                id="mpesaReceiverPhone"
+                required
+                minLength={9}
+                maxLength={20}
+                value={values.mpesaReceiverPhone}
+                onChange={(event) => update('mpesaReceiverPhone', event.target.value)}
+                placeholder="0748259528"
               />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">

@@ -10,6 +10,7 @@ export interface InstitutionLoanSettings {
   maxInstallments: number;
   allowedFrequencies: Array<'daily' | 'weekly' | 'monthly'>;
   institutionName: string;
+  mpesaReceiverPhone?: string;
 }
 
 interface SettingsRow {
@@ -19,6 +20,7 @@ interface SettingsRow {
   max_installments: number;
   allowed_frequencies: Array<'daily' | 'weekly' | 'monthly'>;
   institution_name: string;
+  mpesa_receiver_phone: string;
 }
 
 function toSettings(row: SettingsRow): InstitutionLoanSettings {
@@ -29,12 +31,13 @@ function toSettings(row: SettingsRow): InstitutionLoanSettings {
     maxInstallments: row.max_installments,
     allowedFrequencies: row.allowed_frequencies,
     institutionName: row.institution_name,
+    mpesaReceiverPhone: row.mpesa_receiver_phone,
   };
 }
 
 const SETTINGS_SELECT = `
   SELECT interest_rate_bps, min_principal_cents, max_principal_cents,
-         max_installments, allowed_frequencies, institution_name
+         max_installments, allowed_frequencies, institution_name, mpesa_receiver_phone
     FROM institution_loan_settings
    WHERE id = true`;
 
@@ -62,10 +65,11 @@ export async function updateInstitutionLoanSettings(
               max_installments = $4,
               allowed_frequencies = $5,
               institution_name = $6,
-              updated_by = $7
+              mpesa_receiver_phone = COALESCE($7, mpesa_receiver_phone),
+              updated_by = $8
         WHERE id = true
         RETURNING interest_rate_bps, min_principal_cents, max_principal_cents,
-                  max_installments, allowed_frequencies, institution_name`,
+                  max_installments, allowed_frequencies, institution_name, mpesa_receiver_phone`,
       [
         settings.interestRateBps,
         settings.minPrincipalCents,
@@ -73,6 +77,7 @@ export async function updateInstitutionLoanSettings(
         settings.maxInstallments,
         settings.allowedFrequencies,
         settings.institutionName.trim(),
+        settings.mpesaReceiverPhone?.trim() || null,
         actorId,
       ],
     );

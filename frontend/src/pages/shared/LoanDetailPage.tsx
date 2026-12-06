@@ -784,11 +784,11 @@ export function LoanDetailPage() {
                       <div>
                         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">M-Pesa PIN Prompt</p>
                         <h3 className="mt-1 text-base font-bold text-slate-900">
-                          Send {formatMoney(stkPrompt.amountCents)} to SecureMicrofinance
+                          Send {formatMoney(stkPrompt.amountCents)} to {stkPrompt.institutionName ?? 'Finance Manager'}
                         </h3>
                         <p className="mt-1 text-xs text-slate-600">
-                          Paybill: <strong>{stkPrompt.paybill}</strong> · Account: <strong>{stkPrompt.accountRef}</strong> · Phone:{' '}
-                          <strong>{stkPrompt.phoneMasked}</strong>
+                          Finance Manager M-Pesa: <strong>{stkPrompt.receiverPhone ?? '0748259528'}</strong> · Account:{' '}
+                          <strong>{stkPrompt.accountRef}</strong> · From: <strong>{stkPrompt.phoneMasked}</strong>
                         </p>
                       </div>
                       <Badge tone="info">{stkPrompt.mode === 'daraja' ? 'Sent to phone' : 'Awaiting PIN'}</Badge>

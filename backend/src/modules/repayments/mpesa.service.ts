@@ -4,6 +4,7 @@ import { query, queryOne } from '../../db/pool';
 import { maskValue } from '../../lib/crypto';
 import { badRequest, conflict, notFound, unprocessable } from '../../lib/errors';
 import { auditRequest } from '../audit/audit.service';
+import { getInstitutionLoanSettings } from '../admin/loanSettings.service';
 import { loadVisibleLoan, type Actor } from '../loans/loan.service';
 import { accruePenalties } from './penalty.service';
 import { recordRepayment } from './repayment.service';
@@ -157,6 +158,8 @@ export async function initiateStkPush(
   }
 
   const cfg = darajaConfig();
+  const settings = await getInstitutionLoanSettings();
+  const receiverPhone = settings.mpesaReceiverPhone ?? '0748259528';
   let mode: 'daraja' | 'simulated' = 'simulated';
   let checkoutRequestId = `SIM_${crypto.randomUUID()}`;
   let merchantRequestId = `MR_${loan.ref}`;
@@ -188,6 +191,7 @@ export async function initiateStkPush(
     ref: loan.ref,
     amountCents: input.amountCents,
     mode,
+    receiverPhone,
     phoneMasked: maskValue(`+${phone254}`),
   });
 
@@ -198,6 +202,8 @@ export async function initiateStkPush(
     phoneMasked: maskValue(`+${phone254}`),
     amountCents: input.amountCents,
     paybill: cfg.shortcode ?? '400200',
+    receiverPhone,
+    institutionName: settings.institutionName,
     accountRef: loan.ref,
     customerMessage,
   };
