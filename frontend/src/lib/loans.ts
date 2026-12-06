@@ -349,6 +349,45 @@ export async function recordRepayment(
   return api(`/loans/${loanId}/repayments`, { method: 'POST', body: payload });
 }
 
+export interface StkPushResponse {
+  requestId: string;
+  mode: 'daraja' | 'simulated';
+  checkoutRequestId: string;
+  phoneMasked: string;
+  amountCents: number;
+  paybill: string;
+  accountRef: string;
+  customerMessage: string;
+}
+
+export async function initiateMpesaPayment(
+  loanId: string,
+  payload: { phone: string; amountCents: number },
+): Promise<StkPushResponse> {
+  return api(`/loans/${loanId}/mpesa/stk-push`, { method: 'POST', body: payload });
+}
+
+export async function confirmMpesaPin(
+  loanId: string,
+  payload: { requestId: string; pin: string },
+): Promise<{ receiptCode: string; loan: LoanDetail; held: boolean; anchored: boolean; reason: string | null }> {
+  return api(`/loans/${loanId}/mpesa/confirm-pin`, { method: 'POST', body: payload });
+}
+
+export async function getMpesaPaymentStatus(
+  loanId: string,
+  requestId: string,
+): Promise<{
+  requestId: string;
+  status: 'pending' | 'completed' | 'failed' | 'cancelled';
+  mode: 'daraja' | 'simulated';
+  amountCents: number;
+  receiptCode: string | null;
+  resultDesc: string | null;
+}> {
+  return api(`/loans/${loanId}/mpesa/status/${encodeURIComponent(requestId)}`);
+}
+
 /** Authenticated file download shared by agreements, statements and reports. */
 export async function downloadFile(path: string, filename: string): Promise<void> {
   const request = () =>

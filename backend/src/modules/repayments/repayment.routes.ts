@@ -4,7 +4,8 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { auditRequest } from '../audit/audit.service';
 import { idParamSchema } from '../loans/loan.schemas';
-import { repaymentSchema, type RepaymentInput } from './repayment.schemas';
+import { repaymentSchema, stkConfirmPinSchema, stkPushSchema, type RepaymentInput, type StkConfirmPinInput, type StkPushInput } from './repayment.schemas';
+import { confirmStkPin, getStkStatus, handleDarajaCallback, initiateStkPush } from './mpesa.service';
 import { recordRepayment } from './repayment.service';
 import { getStatement, renderStatementPdf, statementCsv } from './statement.service';
 
@@ -29,6 +30,45 @@ repaymentsRouter.post(
     res.status(result.held ? 202 : 201).json(result);
   },
 );
+
+repaymentsRouter.post(
+  '/loans/:id/mpesa/stk-push',
+  requireAuth,
+  requireRole('borrower'),
+  validate(idParamSchema, 'params'),
+  validate(stkPushSchema),
+  async (req, res) => {
+    const result = await initiateStkPush(req.user!, req.params.id as string, req.body as StkPushInput, req);
+    res.status(201).json(result);
+  },
+);
+
+repaymentsRouter.post(
+  '/loans/:id/mpesa/confirm-pin',
+  requireAuth,
+  requireRole('borrower'),
+  validate(idParamSchema, 'params'),
+  validate(stkConfirmPinSchema),
+  async (req, res) => {
+    const result = await confirmStkPin(req.user!, req.params.id as string, req.body as StkConfirmPinInput, req);
+    res.status(result.held ? 202 : 200).json(result);
+  },
+);
+
+repaymentsRouter.get(
+  '/loans/:id/mpesa/status/:requestId',
+  requireAuth,
+  requireRole('borrower'),
+  async (req, res) => {
+    const status = await getStkStatus(req.user!, req.params.id as string, req.params.requestId as string);
+    res.json(status);
+  },
+);
+
+repaymentsRouter.post('/mpesa/callback', async (req, res) => {
+  await handleDarajaCallback(req.body, req);
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
+});
 
 repaymentsRouter.get('/loans/:id/statement', requireAuth, validate(idParamSchema, 'params'), async (req, res) => {
   const statement = await getStatement(req.user!, req.params.id as string);

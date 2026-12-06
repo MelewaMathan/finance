@@ -32,12 +32,15 @@ import {
   type FraudFlag,
 } from '../../lib/fraud';
 import {
+  confirmMpesaPin,
   decideLoan,
   disburseLoan,
   downloadAgreement,
   downloadStatement,
   FEATURE_LABEL,
   getLoan,
+  getMpesaPaymentStatus,
+  initiateMpesaPayment,
   recordRepayment,
   rescoreLoan,
   RISK_LABEL,
@@ -48,6 +51,7 @@ import {
   submitSupervisorRecommendation,
   verifyLoan,
   type LoanDetail,
+  type StkPushResponse,
 } from '../../lib/loans';
 
 const INSTALLMENT_TONE: Record<string, 'neutral' | 'success' | 'warning' | 'danger' | 'info'> = {
@@ -82,6 +86,11 @@ export function LoanDetailPage() {
   const [payMethod, setPayMethod] = useState<'cash' | 'mobile_money' | 'bank'>('mobile_money');
   const [payCode, setPayCode] = useState('');
   const [payDate, setPayDate] = useState(new Date().toISOString().slice(0, 10));
+  const [payMode, setPayMode] = useState<'mpesa_stk' | 'manual'>('mpesa_stk');
+  const [mpesaPhone, setMpesaPhone] = useState('');
+  const [mpesaAmount, setMpesaAmount] = useState('');
+  const [stkPrompt, setStkPrompt] = useState<StkPushResponse | null>(null);
+  const [mpesaPin, setMpesaPin] = useState('');
 
   const [proof, setProof] = useState<LoanProofReport | null>(null);
   const [proofBusy, setProofBusy] = useState(false);
@@ -111,6 +120,28 @@ export function LoanDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Poll live Daraja STK Push status until confirmed on handset.
+  useEffect(() => {
+    if (!stkPrompt || stkPrompt.mode !== 'daraja' || !id) return;
+    const timer = setInterval(() => {
+      void getMpesaPaymentStatus(id, stkPrompt.requestId)
+        .then((res) => {
+          if (res.status === 'completed') {
+            setStkPrompt(null);
+            setMpesaPhone('');
+            setMpesaAmount('');
+            setNotice(`M-Pesa payment confirmed (Receipt ${res.receiptCode ?? ''}).`);
+            void load();
+          } else if (res.status === 'failed' || res.status === 'cancelled') {
+            setStkPrompt(null);
+            setActionError(res.resultDesc ?? 'M-Pesa payment was cancelled or failed.');
+          }
+        })
+        .catch(() => undefined);
+    }, 3_000);
+    return () => clearInterval(timer);
+  }, [stkPrompt, id, load]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -716,75 +747,231 @@ export function LoanDetailPage() {
 
           {canPay ? (
             <Card
-              title="Record a payment"
+              title={isStaff ? 'Record a payment' : 'Make a payment'}
               description={
                 isStaff
                   ? 'Cash received by staff, or a mobile-money payment the borrower is claiming.'
-                  : 'Submit a repayment using your mobile-money reference or payment details.'
+                  : 'Pay via M-Pesa directly using your phone number and M-Pesa PIN, or record an existing receipt.'
               }
             >
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Amount (KES)" htmlFor="payAmount" hint={`Outstanding ${formatMoney(loan.summary.outstandingCents)}`}>
-                  <TextInput
-                    id="payAmount"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={payAmount}
-                    onChange={(event) => setPayAmount(event.target.value)}
-                  />
-                </Field>
-                <Field label="Date received" htmlFor="payDate">
-                  <TextInput id="payDate" type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} />
-                </Field>
-                <Field label="Method" htmlFor="payMethod">
-                  <Select id="payMethod" value={payMethod} onChange={(event) => setPayMethod(event.target.value as typeof payMethod)}>
-                    <option value="mobile_money">Mobile money</option>
-                    <option value="cash">Cash</option>
-                    <option value="bank">Bank</option>
-                  </Select>
-                </Field>
-                {payMethod === 'mobile_money' ? (
-                  <Field label="Mobile-money reference" htmlFor="payCode" hint="10 characters, unique per payment">
-                    <TextInput
-                      id="payCode"
-                      value={payCode}
-                      onChange={(event) => setPayCode(event.target.value.toUpperCase())}
-                      placeholder="SJ21AB3XYZ"
-                    />
-                  </Field>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                className="btn-brand mt-4"
-                disabled={busy}
-                onClick={() =>
-                  run(async () => {
-                    const result = await recordRepayment(loan.id, {
-                      amountCents: Math.round(Number(payAmount) * 100),
-                      method: payMethod,
-                      mobileTxnCode: payMethod === 'mobile_money' ? payCode : undefined,
-                      occurredAt: payDate ? new Date(`${payDate}T12:00:00Z`).toISOString() : undefined,
-                    });
-                    setLoan(result.loan);
-                    setPayAmount('');
-                    setPayCode('');
-                    setNotice(
-                      result.held
-                        ? `Payment held: ${result.reason ?? 'fraud review required'}`
-                        : result.loan.status === 'settled'
-                          ? 'Payment applied. This loan is now settled.'
-                          : 'Payment applied to the schedule.',
-                    );
-                  })
-                }
-              >
-                Record payment
-              </button>
-              <p className="mt-2 text-xs text-slate-400">
-                Allocated penalties first, then interest, then principal. A reused receipt is held, not applied.
-              </p>
+              {!isStaff ? (
+                <div className="mb-4 flex gap-1 rounded-xl bg-slate-100 p-1 w-fit">
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('mpesa_stk')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      payMode === 'mpesa_stk' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Pay via M-Pesa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPayMode('manual')}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                      payMode === 'manual' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Record existing receipt
+                  </button>
+                </div>
+              ) : null}
+
+              {!isStaff && payMode === 'mpesa_stk' ? (
+                stkPrompt ? (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">M-Pesa PIN Prompt</p>
+                        <h3 className="mt-1 text-base font-bold text-slate-900">
+                          Send {formatMoney(stkPrompt.amountCents)} to SecureMicrofinance
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-600">
+                          Paybill: <strong>{stkPrompt.paybill}</strong> · Account: <strong>{stkPrompt.accountRef}</strong> · Phone:{' '}
+                          <strong>{stkPrompt.phoneMasked}</strong>
+                        </p>
+                      </div>
+                      <Badge tone="info">{stkPrompt.mode === 'daraja' ? 'Sent to phone' : 'Awaiting PIN'}</Badge>
+                    </div>
+
+                    {stkPrompt.mode === 'simulated' ? (
+                      <>
+                        <Field label="Enter your 4-digit M-Pesa PIN" htmlFor="mpesaPin" hint="Authorizes sending the money and records your payment immediately.">
+                          <TextInput
+                            id="mpesaPin"
+                            type="password"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            maxLength={4}
+                            value={mpesaPin}
+                            onChange={(e) => setMpesaPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            placeholder="••••"
+                            className="max-w-[12rem] text-center text-lg tracking-[0.4em] font-semibold"
+                          />
+                        </Field>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            className="btn-brand"
+                            disabled={busy || mpesaPin.length !== 4}
+                            onClick={() =>
+                              run(async () => {
+                                const result = await confirmMpesaPin(loan.id, {
+                                  requestId: stkPrompt.requestId,
+                                  pin: mpesaPin,
+                                });
+                                setLoan(result.loan);
+                                setStkPrompt(null);
+                                setMpesaPin('');
+                                setMpesaPhone('');
+                                setMpesaAmount('');
+                                setNotice(
+                                  result.held
+                                    ? `Payment received (Receipt ${result.receiptCode}) and held for review: ${result.reason ?? ''}`
+                                    : result.loan.status === 'settled'
+                                      ? `M-Pesa payment sent (Receipt ${result.receiptCode}). Your loan is now settled!`
+                                      : `M-Pesa payment sent (Receipt ${result.receiptCode}) and applied to your schedule.`,
+                                );
+                              })
+                            }
+                          >
+                            {busy ? 'Sending money…' : 'Confirm & send money'}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost"
+                            disabled={busy}
+                            onClick={() => {
+                              setStkPrompt(null);
+                              setMpesaPin('');
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-sm text-slate-700">{stkPrompt.customerMessage}</p>
+                        <button
+                          type="button"
+                          className="btn-ghost text-xs"
+                          onClick={() => setStkPrompt(null)}
+                        >
+                          Cancel / try again
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field label="M-Pesa phone number" htmlFor="mpesaPhone" hint="Safaricom number e.g. 0712 345 678">
+                        <TextInput
+                          id="mpesaPhone"
+                          type="tel"
+                          value={mpesaPhone}
+                          onChange={(e) => setMpesaPhone(e.target.value)}
+                          placeholder="0712 345 678"
+                        />
+                      </Field>
+                      <Field label="Amount (KES)" htmlFor="mpesaAmount" hint={`Outstanding ${formatMoney(loan.summary.outstandingCents)}`}>
+                        <TextInput
+                          id="mpesaAmount"
+                          type="number"
+                          min={1}
+                          step={1}
+                          value={mpesaAmount}
+                          onChange={(e) => setMpesaAmount(e.target.value)}
+                          placeholder="e.g. 2500"
+                        />
+                      </Field>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-brand"
+                      disabled={busy || !mpesaPhone.trim() || Number(mpesaAmount) < 1}
+                      onClick={() =>
+                        run(async () => {
+                          const prompt = await initiateMpesaPayment(loan.id, {
+                            phone: mpesaPhone.trim(),
+                            amountCents: Math.round(Number(mpesaAmount) * 100),
+                          });
+                          setStkPrompt(prompt);
+                          setMpesaPin('');
+                        })
+                      }
+                    >
+                      {busy ? 'Sending prompt…' : 'Send M-Pesa prompt'}
+                    </button>
+                  </div>
+                )
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Amount (KES)" htmlFor="payAmount" hint={`Outstanding ${formatMoney(loan.summary.outstandingCents)}`}>
+                      <TextInput
+                        id="payAmount"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={payAmount}
+                        onChange={(event) => setPayAmount(event.target.value)}
+                      />
+                    </Field>
+                    <Field label="Date received" htmlFor="payDate">
+                      <TextInput id="payDate" type="date" value={payDate} onChange={(event) => setPayDate(event.target.value)} />
+                    </Field>
+                    <Field label="Method" htmlFor="payMethod">
+                      <Select id="payMethod" value={payMethod} onChange={(event) => setPayMethod(event.target.value as typeof payMethod)}>
+                        <option value="mobile_money">Mobile money</option>
+                        <option value="cash">Cash</option>
+                        <option value="bank">Bank</option>
+                      </Select>
+                    </Field>
+                    {payMethod === 'mobile_money' ? (
+                      <Field label="Mobile-money reference" htmlFor="payCode" hint="10 characters, unique per payment">
+                        <TextInput
+                          id="payCode"
+                          value={payCode}
+                          onChange={(event) => setPayCode(event.target.value.toUpperCase())}
+                          placeholder="SJ21AB3XYZ"
+                        />
+                      </Field>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-brand mt-4"
+                    disabled={busy}
+                    onClick={() =>
+                      run(async () => {
+                        const result = await recordRepayment(loan.id, {
+                          amountCents: Math.round(Number(payAmount) * 100),
+                          method: payMethod,
+                          mobileTxnCode: payMethod === 'mobile_money' ? payCode : undefined,
+                          occurredAt: payDate ? new Date(`${payDate}T12:00:00Z`).toISOString() : undefined,
+                        });
+                        setLoan(result.loan);
+                        setPayAmount('');
+                        setPayCode('');
+                        setNotice(
+                          result.held
+                            ? `Payment held: ${result.reason ?? 'fraud review required'}`
+                            : result.loan.status === 'settled'
+                              ? 'Payment applied. This loan is now settled.'
+                              : 'Payment applied to the schedule.',
+                        );
+                      })
+                    }
+                  >
+                    Record payment
+                  </button>
+                  <p className="mt-2 text-xs text-slate-400">
+                    Allocated penalties first, then interest, then principal. A reused receipt is held, not applied.
+                  </p>
+                </>
+              )}
             </Card>
           ) : null}
 

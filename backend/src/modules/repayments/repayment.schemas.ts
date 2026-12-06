@@ -15,3 +15,16 @@ export const repaymentSchema = z.object({
 });
 
 export type RepaymentInput = z.infer<typeof repaymentSchema>;
+
+export const stkPushSchema = z.object({
+  phone: z.string().trim().min(9, 'enter a valid M-Pesa phone number').max(20),
+  amountCents: moneySchema,
+});
+
+export const stkConfirmPinSchema = z.object({
+  requestId: z.string().uuid('invalid payment request id'),
+  pin: z.string().trim().regex(/^\d{4}$/, 'M-Pesa PIN must be 4 digits'),
+});
+
+export type StkPushInput = z.infer<typeof stkPushSchema>;
+export type StkConfirmPinInput = z.infer<typeof stkConfirmPinSchema>;
