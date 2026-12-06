@@ -87,38 +87,43 @@ export async function issueOtp(
     ? 'Use the code below to verify your email and activate your borrower account:'
     : 'Use the code below to complete your sign-in:';
 
-  // Send the email.
-  await sendMail({
-    to: email,
-    subject,
-    text: [
-      `Hello ${fullName},`,
-      '',
-      `${actionLine} ${code}`,
-      '',
-      `This code expires in ${OTP_TTL_MINUTES} minutes. Do not share it with anyone.`,
-      '',
-      'If you did not request this, please ignore this email.',
-      '',
-      '— SecureMicrofinance',
-    ].join('\n'),
-    html: `
-      <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
-        <h2 style="color:#1e293b">${heading}</h2>
-        <p>Hello <strong>${fullName}</strong>,</p>
-        <p>${actionLine}</p>
-        <div style="margin:24px 0;padding:16px 24px;background:#f1f5f9;border-radius:12px;text-align:center">
-          <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#0f172a">${code}</span>
+  // Send the email; if delivery fails, clean up the pending OTP row.
+  try {
+    await sendMail({
+      to: email,
+      subject,
+      text: [
+        `Hello ${fullName},`,
+        '',
+        `${actionLine} ${code}`,
+        '',
+        `This code expires in ${OTP_TTL_MINUTES} minutes. Do not share it with anyone.`,
+        '',
+        'If you did not request this, please ignore this email.',
+        '',
+        '— SecureMicrofinance',
+      ].join('\n'),
+      html: `
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto">
+          <h2 style="color:#1e293b">${heading}</h2>
+          <p>Hello <strong>${fullName}</strong>,</p>
+          <p>${actionLine}</p>
+          <div style="margin:24px 0;padding:16px 24px;background:#f1f5f9;border-radius:12px;text-align:center">
+            <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#0f172a">${code}</span>
+          </div>
+          <p style="color:#64748b;font-size:14px">
+            This code expires in <strong>${OTP_TTL_MINUTES} minutes</strong>.<br>
+            Do not share it with anyone — SecureMicrofinance staff will never ask for it.
+          </p>
+          <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0">
+          <p style="color:#94a3b8;font-size:12px">SecureMicrofinance · Blockchain-verified microfinance</p>
         </div>
-        <p style="color:#64748b;font-size:14px">
-          This code expires in <strong>${OTP_TTL_MINUTES} minutes</strong>.<br>
-          Do not share it with anyone — SecureMicrofinance staff will never ask for it.
-        </p>
-        <hr style="border:none;border-top:1px solid #e2e8f0;margin:24px 0">
-        <p style="color:#94a3b8;font-size:12px">SecureMicrofinance · Blockchain-verified microfinance</p>
-      </div>
-    `,
-  });
+      `,
+    });
+  } catch (err) {
+    await query('DELETE FROM borrower_otp WHERE id = $1', [row.id]).catch(() => undefined);
+    throw err;
+  }
 
   await recordAudit({
     actorUserId: userId,

@@ -13,6 +13,7 @@
  *   Falls back to Resend's shared test address when not set (dev only).
  */
 import { Resend } from 'resend';
+import { AppError } from './errors';
 
 let _client: Resend | null = null;
 
@@ -54,6 +55,14 @@ export async function sendMail(options: {
 
   if (error) {
     console.error('[mailer] Resend error:', error);
-    throw new Error(`Failed to send email: ${error.message}`);
+    const msg = error.message ?? 'Email delivery failed';
+    if (msg.toLowerCase().includes('only send testing emails to your own email')) {
+      throw new AppError(
+        503,
+        'EMAIL_DELIVERY_RESTRICTED',
+        'OTP email could not be sent: Resend is in test mode (onboarding@resend.dev) and only delivers to your own Resend email until you verify a domain at resend.com/domains.',
+      );
+    }
+    throw new AppError(503, 'EMAIL_DELIVERY_FAILED', `Could not send verification email: ${msg}`);
   }
 }
