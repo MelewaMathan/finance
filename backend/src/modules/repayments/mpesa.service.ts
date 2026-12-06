@@ -24,11 +24,16 @@ function darajaConfig() {
   const consumerKey = process.env.MPESA_CONSUMER_KEY;
   const consumerSecret = process.env.MPESA_CONSUMER_SECRET;
   const shortcode = process.env.MPESA_SHORTCODE;
+  const partyB = process.env.MPESA_PARTY_B || shortcode;
   const passkey = process.env.MPESA_PASSKEY;
   const callbackUrl = process.env.MPESA_CALLBACK_URL;
+  const transactionType =
+    process.env.MPESA_TRANSACTION_TYPE === 'CustomerBuyGoodsOnline'
+      ? 'CustomerBuyGoodsOnline'
+      : 'CustomerPayBillOnline';
   const env = process.env.MPESA_ENV === 'production' ? 'production' : 'sandbox';
   const enabled = Boolean(consumerKey && consumerSecret && shortcode && passkey && callbackUrl);
-  return { enabled, consumerKey, consumerSecret, shortcode, passkey, callbackUrl, env };
+  return { enabled, consumerKey, consumerSecret, shortcode, partyB, passkey, callbackUrl, transactionType, env };
 }
 
 export function normalizeMpesaPhone(raw: string): string | null {
@@ -105,10 +110,10 @@ async function sendDarajaStkPush(input: {
       BusinessShortCode: cfg.shortcode,
       Password: password,
       Timestamp: timestamp,
-      TransactionType: 'CustomerPayBillOnline',
+      TransactionType: cfg.transactionType,
       Amount: Math.round(input.amountKes),
       PartyA: input.phone254,
-      PartyB: cfg.shortcode,
+      PartyB: cfg.partyB,
       PhoneNumber: input.phone254,
       CallBackURL: cfg.callbackUrl,
       AccountReference: input.accountRef,
