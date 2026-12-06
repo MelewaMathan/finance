@@ -267,6 +267,13 @@ export function LoanDetailPage() {
       </Card>
     ) : null;
 
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const overdueInstallments = loan.installments.filter(
+    (row) => row.status === 'overdue' || (row.status === 'partial' && row.dueDate < todayIso),
+  );
+  const overdueDueCents = overdueInstallments.reduce((sum, row) => sum + Math.max(0, row.dueCents - row.paidCents), 0);
+  const earliestOverdueDate = overdueInstallments[0]?.dueDate ?? null;
+
   return (
     <div>
       <PageHeader
@@ -281,10 +288,24 @@ export function LoanDetailPage() {
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Badge tone={STATUS_TONE[loan.status]}>{STATUS_LABEL[loan.status]}</Badge>
+        {overdueInstallments.length > 0 ? (
+          <Badge tone="danger">Delayed repayment ({overdueInstallments.length} overdue)</Badge>
+        ) : null}
         {loan.identityVerified ? <Badge tone="success">Identity verified</Badge> : <Badge tone="warning">Identity not verified</Badge>}
-        {loan.agreement ? <Badge tone="info">Agreement sealed</Badge> : null}
+        {loan.agreement && isStaff ? <Badge tone="info">Agreement sealed</Badge> : null}
         {loan.flags.some((flag) => flag.status === 'open') ? <Badge tone="danger">Open fraud flag</Badge> : null}
       </div>
+
+      {overdueInstallments.length > 0 ? (
+        <div className="mb-4">
+          <Alert tone="danger">
+            <strong>Delayed repayment notice:</strong> {overdueInstallments.length} installment
+            {overdueInstallments.length === 1 ? '' : 's'} overdue totaling{' '}
+            <strong>{formatMoney(overdueDueCents)}</strong>
+            {earliestOverdueDate ? ` (earliest due ${formatDate(earliestOverdueDate)})` : ''}. Please make a payment as soon as possible to avoid additional late penalties.
+          </Alert>
+        </div>
+      ) : null}
 
       {loan.heldReason ? (
         <div className="mb-4">

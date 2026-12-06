@@ -6,7 +6,7 @@ import {
   useAuth,
   type ProfileCompletenessField,
 } from '../../lib/auth';
-import { formatMoney } from '../../lib/format';
+import { formatDate, formatMoney } from '../../lib/format';
 import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
 
 /**
@@ -50,6 +50,13 @@ export function BorrowerDashboard() {
   const active = (loans ?? []).filter((loan) => loan.status === 'disbursed' || loan.status === 'active');
   const outstanding = active.reduce((sum, loan) => sum + (loan.outstandingCents ?? 0), 0);
   const awaiting = (loans ?? []).filter((loan) => loan.status === 'pending' || loan.status === 'under_review');
+  const overdueLoans = (loans ?? []).filter((loan) => (loan.overdueInstallments ?? 0) > 0);
+  const totalOverdueInstallments = overdueLoans.reduce((sum, loan) => sum + (loan.overdueInstallments ?? 0), 0);
+  const totalOverdueCents = overdueLoans.reduce((sum, loan) => sum + (loan.overdueCents ?? 0), 0);
+  const earliestOverdueDate = overdueLoans
+    .map((loan) => loan.oldestOverdueDate)
+    .filter((d): d is string => Boolean(d))
+    .sort()[0] ?? null;
 
   const checks: Array<{ key: ProfileCompletenessField; label: string }> = [
     { key: 'nationalId', label: 'National ID on file' },
@@ -77,6 +84,32 @@ export function BorrowerDashboard() {
           </Link>
         }
       />
+
+      {overdueLoans.length > 0 ? (
+        <Alert tone="danger" className="mb-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-semibold">Delayed repayment notice</p>
+              <p className="mt-1">
+                You have {totalOverdueInstallments} overdue installment{totalOverdueInstallments === 1 ? '' : 's'} totaling{' '}
+                <strong>{formatMoney(totalOverdueCents)}</strong>
+                {earliestOverdueDate ? ` (due since ${formatDate(earliestOverdueDate)})` : ''}. Please make a payment to avoid further late penalties.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 shrink-0">
+              {overdueLoans.map((loan) => (
+                <Link
+                  key={loan.id}
+                  to={`/borrower/loans/${loan.id}`}
+                  className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 transition"
+                >
+                  Pay {loan.ref} →
+                </Link>
+              ))}
+            </div>
+          </div>
+        </Alert>
+      ) : null}
 
       {completeness && !completeness.complete ? (
         <Alert tone="warning" className="mb-5">
@@ -142,6 +175,9 @@ export function BorrowerDashboard() {
                     <p className="truncate text-xs text-slate-500">{loan.purpose}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    {(loan.overdueInstallments ?? 0) > 0 ? (
+                      <Badge tone="danger">Overdue ({loan.overdueInstallments})</Badge>
+                    ) : null}
                     {loan.status === 'pending' || loan.status === 'under_review' ? (
                       <span className="text-xs text-slate-500">{awaiting.length} awaiting</span>
                     ) : null}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
+import { Alert, Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { formatDate, formatMoney, percentFromBps } from '../../lib/format';
 import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
 
@@ -43,6 +43,10 @@ export function MyLoansPage() {
     );
   }, [loans, search]);
 
+  const overdueLoans = (loans ?? []).filter((loan) => (loan.overdueInstallments ?? 0) > 0);
+  const totalOverdueInstallments = overdueLoans.reduce((sum, loan) => sum + (loan.overdueInstallments ?? 0), 0);
+  const totalOverdueCents = overdueLoans.reduce((sum, loan) => sum + (loan.overdueCents ?? 0), 0);
+
   return (
     <div>
       <PageHeader
@@ -64,6 +68,16 @@ export function MyLoansPage() {
           </div>
         }
       />
+
+      {overdueLoans.length > 0 ? (
+        <Alert tone="danger" className="mb-5">
+          <p className="font-semibold">Delayed repayment notice</p>
+          <p className="mt-1">
+            {totalOverdueInstallments} installment{totalOverdueInstallments === 1 ? '' : 's'} overdue totaling{' '}
+            <strong>{formatMoney(totalOverdueCents)}</strong>. Open the overdue loan below to make a repayment.
+          </p>
+        </Alert>
+      ) : null}
 
       {error ? <Card title="Error">{error}</Card> : null}
 
@@ -106,6 +120,11 @@ export function MyLoansPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-mono text-sm font-semibold text-slate-900">{loan.ref}</p>
                     <Badge tone={STATUS_TONE[loan.status]}>{STATUS_LABEL[loan.status]}</Badge>
+                    {(loan.overdueInstallments ?? 0) > 0 ? (
+                      <Badge tone="danger">
+                        {loan.overdueInstallments} overdue · {formatMoney(loan.overdueCents ?? 0)}
+                      </Badge>
+                    ) : null}
                     {loan.agreementSha256 ? <Badge tone="info">Agreement ready</Badge> : null}
                   </div>
                   <p className="mt-1 truncate text-sm text-slate-600">{loan.purpose}</p>

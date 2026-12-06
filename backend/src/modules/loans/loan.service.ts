@@ -253,7 +253,11 @@ function toTransaction(row: TransactionRecord) {
   };
 }
 
-function toSummary(row: LoanRecord, outstandingCents: number | null = null) {
+function toSummary(
+  row: LoanRecord,
+  outstandingCents: number | null = null,
+  overdue: { count: number; cents: number; oldestDueDate: string | null } = { count: 0, cents: 0, oldestDueDate: null },
+) {
   return {
     id: row.id,
     ref: row.ref,
@@ -265,6 +269,9 @@ function toSummary(row: LoanRecord, outstandingCents: number | null = null) {
     totalRepayableCents: row.total_repayable_cents,
     purpose: row.purpose,
     outstandingCents,
+    overdueInstallments: overdue.count,
+    overdueCents: overdue.cents,
+    oldestOverdueDate: overdue.oldestDueDate,
     borrower: { id: row.borrower_id, fullName: row.borrower_name, email: row.borrower_email },
     institution: {
       id: null,
@@ -396,22 +403,55 @@ export async function listLoans(actor: Actor, filters: LoanListQuery) {
 
   // Outstanding = what is still contractually owed, including accrued penalties.
   const ids = rows.map((row) => row.id);
-  const outstanding = new Map<string, number>();
+  const outstanding = new Map<string, { paid: number; penalty: number; overdueCount: number; overdueCents: number; oldestDueDate: string | null }>();
   if (ids.length > 0) {
-    const agg = await query<{ loan_id: string; paid: number }>(
+    const agg = await query<{
+      loan_id: string;
+      paid: number;
+      penalty: number;
+      overdue_count: number;
+      overdue_cents: number;
+      oldest_due_date: string | null;
+    }>(
       `SELECT loan_id,
-              COALESCE(SUM(paid_principal_cents + paid_interest_cents + paid_penalty_cents), 0)::bigint AS paid
+              COALESCE(SUM(paid_principal_cents + paid_interest_cents + paid_penalty_cents), 0)::bigint AS paid,
+              COALESCE(SUM(CASE WHEN status <> 'paid' THEN penalty_accrued_cents ELSE 0 END), 0)::bigint AS penalty,
+              COUNT(*) FILTER (WHERE status NOT IN ('paid', 'waived') AND due_date < CURRENT_DATE)::int AS overdue_count,
+              COALESCE(
+                SUM(
+                  GREATEST(
+                    0,
+                    principal_due_cents + interest_due_cents + penalty_accrued_cents
+                    - paid_principal_cents - paid_interest_cents - paid_penalty_cents
+                  )
+                ) FILTER (WHERE status NOT IN ('paid', 'waived') AND due_date < CURRENT_DATE),
+                0
+              )::bigint AS overdue_cents,
+              to_char(
+                MIN(due_date) FILTER (WHERE status NOT IN ('paid', 'waived') AND due_date < CURRENT_DATE),
+                'YYYY-MM-DD'
+              ) AS oldest_due_date
          FROM loan_installments
         WHERE loan_id = ANY($1::uuid[])
         GROUP BY loan_id`,
       [ids],
     );
-    for (const row of agg) outstanding.set(row.loan_id, Number(row.paid));
+    for (const row of agg) {
+      outstanding.set(row.loan_id, {
+        paid: Number(row.paid),
+        penalty: Number(row.penalty),
+        overdueCount: Number(row.overdue_count),
+        overdueCents: Number(row.overdue_cents),
+        oldestDueDate: row.oldest_due_date ?? null,
+      });
+    }
   }
 
   return {
     items: rows.map((row) => {
-      const paid = outstanding.get(row.id) ?? 0;
+      const stats = outstanding.get(row.id);
+      const paid = stats?.paid ?? 0;
+      const penalty = stats?.penalty ?? 0;
       const owes =
         row.status === 'pending' ||
         row.status === 'rejected' ||
@@ -419,8 +459,12 @@ export async function listLoans(actor: Actor, filters: LoanListQuery) {
         row.status === 'supervisor_review' ||
         row.status === 'manager_review'
           ? null
-          : Math.max(0, row.total_repayable_cents - paid);
-      return toSummary(row, owes);
+          : Math.max(0, row.total_repayable_cents + penalty - paid);
+      return toSummary(row, owes, {
+        count: stats?.overdueCount ?? 0,
+        cents: stats?.overdueCents ?? 0,
+        oldestDueDate: stats?.oldestDueDate ?? null,
+      });
     }),
     page: filters.page,
     pageSize: filters.pageSize,

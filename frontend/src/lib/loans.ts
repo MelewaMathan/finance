@@ -66,6 +66,9 @@ export interface LoanSummary {
   totalRepayableCents: number;
   purpose: string;
   outstandingCents: number | null;
+  overdueInstallments?: number;
+  overdueCents?: number;
+  oldestOverdueDate?: string | null;
   borrower: Party;
   institution: Party;
   identityVerified: boolean;
