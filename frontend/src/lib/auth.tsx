@@ -62,26 +62,17 @@ export interface ProfileSummary {
   staffId?: string | null;
 }
 
-export interface OtpRequiredResponse {
-  status: 'otp_required';
-  otpToken: string;
-  email: string;
-}
-
 interface AuthContextValue {
   status: 'loading' | 'authenticated' | 'anonymous';
   user: SessionUser | null;
   profile: ProfileSummary | null;
   mustChangePassword: boolean;
   /**
-   * Returns normally for admins.
-   * Returns { status: 'otp_required', ... } for borrowers (server 202).
+   * Returns normally for admins and borrowers.
    * Returns { status: 'awaiting_approval', ... } for staff (server 202).
    * Throws ApiError for all other failures.
    */
-  login: (email: string, password: string) => Promise<void | AwaitingApprovalResponse | OtpRequiredResponse>;
-  verifyOtp: (otpToken: string, code: string) => Promise<void>;
-  resendOtp: (otpToken: string) => Promise<OtpRequiredResponse>;
+  login: (email: string, password: string) => Promise<void | AwaitingApprovalResponse>;
   register: (input: {
     email: string;
     password: string;
@@ -89,7 +80,7 @@ interface AuthContextValue {
     role: 'borrower' | 'staff';
     inviteCode?: string;
     staffId?: string;
-  }) => Promise<void | { pendingApproval: true } | OtpRequiredResponse>;
+  }) => Promise<void | { pendingApproval: true }>;
   /** Call this after the approval poll returns 'approved' to establish the session. */
   applyApprovedSession: (payload: SessionPayload) => Promise<void>;
   logout: () => Promise<void>;
@@ -245,48 +236,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const login = useCallback(
-    async (email: string, password: string): Promise<void | AwaitingApprovalResponse | OtpRequiredResponse> => {
-      // The server returns HTTP 202 for staff (admin approval) and borrowers (OTP).
+    async (email: string, password: string): Promise<void | AwaitingApprovalResponse> => {
+      // The server returns HTTP 202 for staff (admin approval).
       // The api() helper only throws on non-2xx, so we need to detect 202
       // by checking the response body shape.
       const raw = await api<
         | (SessionPayload & { mustChangePassword?: boolean })
         | { status: 'awaiting_approval'; requestId: string; pollToken: string; expiresAt: string }
-        | { status: 'otp_required'; otpToken: string; email: string }
       >('/auth/login', { method: 'POST', body: { email, password } });
 
       if ('status' in raw && raw.status === 'awaiting_approval') {
         return raw as AwaitingApprovalResponse;
       }
 
-      if ('status' in raw && raw.status === 'otp_required') {
-        return raw as OtpRequiredResponse;
-      }
-
-      // Admin — normal session.
+      // Admin & Borrower — normal session.
       const sp = raw as SessionPayload & { mustChangePassword?: boolean };
       await applySession(sp, sp.mustChangePassword === true);
     },
     [applySession],
   );
-
-  const verifyOtp = useCallback(
-    async (otpToken: string, code: string) => {
-      const sp = await api<SessionPayload & { mustChangePassword?: boolean }>('/auth/verify-otp', {
-        method: 'POST',
-        body: { otpToken, code },
-      });
-      await applySession(sp, sp.mustChangePassword === true);
-    },
-    [applySession],
-  );
-
-  const resendOtp = useCallback(async (otpToken: string): Promise<OtpRequiredResponse> => {
-    return api<OtpRequiredResponse>('/auth/resend-otp', {
-      method: 'POST',
-      body: { otpToken },
-    });
-  }, []);
 
   /** Called by the approval-polling screen once the admin approves. */
   const applyApprovedSession = useCallback(
@@ -304,16 +272,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       role: 'borrower' | 'staff';
       inviteCode?: string;
       staffId?: string;
-    }): Promise<void | { pendingApproval: true } | OtpRequiredResponse> => {
+    }): Promise<void | { pendingApproval: true }> => {
       const session = await api<
         | SessionPayload
         | { status: 'pending_approval'; user: SessionPayload['user'] }
-        | OtpRequiredResponse
       >('/auth/register', { method: 'POST', body: input });
       if ('status' in session) {
-        if (session.status === 'otp_required') {
-          return session;
-        }
         return { pendingApproval: true as const };
       }
       if (!('accessToken' in session)) {
@@ -341,8 +305,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, profile, mustChangePassword, login, verifyOtp, resendOtp, register, applyApprovedSession, logout, refreshProfile: loadProfile }),
-    [status, user, profile, mustChangePassword, login, verifyOtp, resendOtp, register, applyApprovedSession, logout, loadProfile],
+    () => ({ status, user, profile, mustChangePassword, login, register, applyApprovedSession, logout, refreshProfile: loadProfile }),
+    [status, user, profile, mustChangePassword, login, register, applyApprovedSession, logout, loadProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

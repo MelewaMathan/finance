@@ -12,7 +12,6 @@ import {
   type RefreshIssue,
 } from './token.service';
 import { createLoginApproval } from './login-approval.service';
-import { issueOtp } from './otp.service';
 
 /**
  * Authentication service.
@@ -51,13 +50,6 @@ export interface StaffApprovalPending {
   requestId: string;
   pollToken: string;
   expiresAt: string; // ISO
-}
-
-/** Returned when a borrower login requires OTP verification. */
-export interface OtpRequired {
-  otpRequired: true;
-  otpToken: string;
-  email: string; // masked for display only
 }
 
 export interface StaffRegistrationPending {
@@ -129,7 +121,7 @@ export function verifyStaffInviteCode(providedCode: string | undefined): boolean
 export async function register(
   input: RegisterInput,
   context: RefreshContext & { requestId?: string },
-): Promise<AuthResult | StaffRegistrationPending | OtpRequired> {
+): Promise<AuthResult | StaffRegistrationPending> {
   const email = normalizeEmail(input.email);
   if (input.role === 'borrower' && !/^[^@\s]+@gmail\.com$/.test(email)) {
     throw badRequest('Borrower email must be a valid @gmail.com address');
@@ -161,11 +153,12 @@ export async function register(
     let created: { id: string; email: string; full_name: string; role: Role; created_at: Date };
 
     if (canReplacePendingBorrower && existing) {
-      // Unverified borrower is re-submitting registration before completing OTP.
+      // Activate any previously pending borrower account.
       const updated = await client.query<{ id: string; email: string; full_name: string; role: Role; created_at: Date }>(
         `UPDATE users
             SET password_hash = $2,
-                full_name = $3
+                full_name = $3,
+                status = 'active'
           WHERE id = $1 AND role = 'borrower' AND status = 'pending'
           RETURNING id, email, full_name, role, created_at`,
         [existing.id, passwordHash, input.fullName],
@@ -179,12 +172,13 @@ export async function register(
         [created.id],
       );
     } else {
-      // Both staff (pending admin approval) and borrowers (pending email OTP) start as 'pending'.
+      // Staff start as 'pending' (admin approval); borrowers are 'active' immediately.
+      const initialStatus = input.role === 'staff' ? 'pending' : 'active';
       const inserted = await client.query<{ id: string; email: string; full_name: string; role: Role; created_at: Date }>(
         `INSERT INTO users (email, password_hash, role, full_name, status)
-         VALUES ($1, $2, $3, $4, 'pending')
+         VALUES ($1, $2, $3, $4, $5)
          RETURNING id, email, full_name, role, created_at`,
-        [email, passwordHash, input.role, input.fullName],
+        [email, passwordHash, input.role, input.fullName, initialStatus],
       );
       created = inserted.rows[0];
 
@@ -224,22 +218,19 @@ export async function register(
     return { pendingApproval: true, user: toPublicUser(user) };
   }
 
-  // Borrowers must verify their email via 6-digit OTP before activating and signing in.
-  const { otpToken, email: recipientEmail } = await issueOtp(
-    user.id,
-    user.email,
-    user.full_name,
-    context,
-    'borrower_register_otp',
-  );
-  return { otpRequired: true, otpToken, email: recipientEmail };
+  const refresh = await issueRefreshToken(user.id, context);
+  return {
+    user: toPublicUser(user),
+    accessToken: signAccessToken({ id: user.id, role: user.role }),
+    refresh,
+  };
 }
 
 export async function login(
   emailInput: string,
   password: string,
   context: RefreshContext & { requestId?: string },
-): Promise<AuthResult | StaffApprovalPending | OtpRequired> {
+): Promise<AuthResult | StaffApprovalPending> {
   const email = normalizeEmail(emailInput);
   const row = await queryOne<{
     id: string;
@@ -310,8 +301,8 @@ export async function login(
     throw unauthorized('Invalid email or password');
   }
 
-  // Non-staff inactive accounts.
-  if (row.role !== 'staff' && row.status !== 'active') {
+  // Non-staff inactive accounts (allow previously pending borrowers to activate on valid login).
+  if (row.role !== 'staff' && row.status !== 'active' && !(row.role === 'borrower' && row.status === 'pending')) {
     await auditFailure('inactive_account');
     throw unauthorized('This account is not active');
   }
@@ -363,17 +354,9 @@ export async function login(
   }
 
   // -------------------------------------------------------------------------
-  // Borrower — issue an OTP instead of a session directly.
+  // Borrower & Admin (and single-device staff) — issue a session immediately.
   // -------------------------------------------------------------------------
-  if (row.role === 'borrower') {
-    const { otpToken, email: maskedEmail } = await issueOtp(row.id, row.email, row.full_name, context);
-    return { otpRequired: true, otpToken, email: maskedEmail };
-  }
-
-  // -------------------------------------------------------------------------
-  // Admin — issue a session immediately (unchanged behaviour).
-  // -------------------------------------------------------------------------
-  await query('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = $1', [row.id]);
+  await query("UPDATE users SET status = 'active', failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = $1", [row.id]);
   await recordAudit({
     actorUserId: row.id,
     actorRole: row.role,

@@ -45,7 +45,7 @@ const TRUST_PILLARS = [
 ];
 
 const QUICK_TOPICS = [
-  { title: 'How to apply for a loan', summary: 'Create a borrower account with @gmail.com OTP verification and apply online.', to: '/login' },
+  { title: 'How to apply for a loan', summary: 'Create a borrower account with your @gmail.com address and apply online.', to: '/login' },
   { title: 'Interest rates & repayment schedules', summary: 'Flat interest per daily, weekly, or monthly installment shown upfront.', to: '/faqs' },
   { title: 'M-Pesa & payment receipts', summary: 'Every disbursement and repayment is hashed and verified with tamper-proof receipts.', to: '/faqs' },
   { title: 'Contact support & help desk', summary: 'Reach our support team or report a suspicious activity alert.', to: '/help' },
