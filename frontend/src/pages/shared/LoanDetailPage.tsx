@@ -1105,12 +1105,10 @@ export function LoanDetailPage() {
               <div className="space-y-3">
                 <p className="text-sm text-slate-600">
                   {isStaff
-                    ? 'The PDF is sealed with a fingerprint stored with the loan.'
-                    : 'Download your official loan agreement PDF.'}
+                    ? 'The PDF is sealed with a SHA-256 fingerprint stored with the loan.'
+                    : 'Download your official loan agreement PDF. Its SHA-256 fingerprint matches the institution copy.'}
                 </p>
-                {isStaff ? (
-                  <p className="break-all font-mono text-xs text-slate-500">{loan.agreement.sha256}</p>
-                ) : null}
+                <p className="break-all font-mono text-xs text-slate-500">{loan.agreement.sha256}</p>
                 <button
                   type="button"
                   className="btn-brand w-full"

@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Alert, Badge, Card, EmptyState, PageHeader, Spinner, TextInput } from '../../components/ui';
 import { formatDate, formatMoney, percentFromBps } from '../../lib/format';
-import { listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
+import { downloadAgreement, listLoans, STATUS_LABEL, STATUS_TONE, type LoanSummary } from '../../lib/loans';
 
 /** Borrower view of every application and active loan. */
 export function MyLoansPage() {
   const [searchParams] = useSearchParams();
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
   const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -140,6 +141,26 @@ export function MyLoansPage() {
                       ? `Total ${formatMoney(loan.totalRepayableCents)}`
                       : `Outstanding ${formatMoney(loan.outstandingCents)}`}
                   </p>
+                  {loan.agreementSha256 ? (
+                    <button
+                      type="button"
+                      disabled={downloadingId === loan.id}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setDownloadingId(loan.id);
+                        setError(null);
+                        void downloadAgreement(loan.id, loan.ref)
+                          .catch((cause: unknown) => {
+                            setError(cause instanceof Error ? cause.message : 'Could not download agreement');
+                          })
+                          .finally(() => setDownloadingId(null));
+                      }}
+                      className="mt-2 inline-flex items-center rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-100 disabled:opacity-50"
+                    >
+                      {downloadingId === loan.id ? 'Downloading…' : 'Download Agreement PDF'}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </Link>

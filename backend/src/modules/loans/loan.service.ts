@@ -974,7 +974,48 @@ export async function getAgreementFile(actor: Actor, loanId: string, req: Reques
   // Defence in depth: file_path comes from our own database, but a path that
   // escapes the storage root must never be served.
   if (!absolute.startsWith(root + path.sep)) throw notFound('Agreement document is missing');
-  if (!fs.existsSync(absolute)) throw notFound('Agreement document is missing');
+
+  // On ephemeral hosts (such as Render Free Tier), local disk files are cleared
+  // on restart/redeploy. Deterministically regenerate and re-verify against the
+  // recorded SHA-256 digest if the file is not currently on disk.
+  if (!fs.existsSync(absolute)) {
+    const installments = await query<{
+      seq: number;
+      due_date: Date | string;
+      principal_due_cents: number;
+      interest_due_cents: number;
+    }>(
+      `SELECT seq, due_date, principal_due_cents, interest_due_cents
+         FROM loan_installments
+        WHERE loan_id = $1
+        ORDER BY seq ASC`,
+      [loanId],
+    );
+    if (installments.length === 0) throw notFound('Agreement document is missing');
+
+    const schedule: ScheduleRow[] = installments.map((row) => ({
+      seq: row.seq,
+      dueDate:
+        typeof row.due_date === 'string'
+          ? row.due_date.slice(0, 10)
+          : new Date(row.due_date).toISOString().slice(0, 10),
+      principalDueCents: row.principal_due_cents,
+      interestDueCents: row.interest_due_cents,
+    }));
+
+    const settings = await getInstitutionLoanSettings();
+    const regenerated = renderAgreement(
+      loan,
+      schedule,
+      loan.decided_at ? new Date(loan.decided_at) : new Date(loan.created_at),
+      settings.institutionName,
+    );
+    if (sha256Hex(regenerated) !== doc.sha256) {
+      throw notFound('Agreement document is missing');
+    }
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+    fs.writeFileSync(absolute, regenerated);
+  }
 
   // Hash the bytes we are about to send, not just the hash we recorded when the
   // document was issued. Without this, anyone who can write to the storage
