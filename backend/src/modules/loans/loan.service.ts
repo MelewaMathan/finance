@@ -74,6 +74,7 @@ interface LoanRecord {
   identity_verified_at: Date | null;
   decided_at: Date | null;
   decision_note: string | null;
+  decided_by_name?: string | null;
   staff_recommendation: 'approve' | 'reject' | null;
   staff_recommended_by: string | null;
   staff_recommended_at: Date | null;
@@ -135,11 +136,13 @@ const LOAN_SELECT = `
          b.email     AS borrower_email,
          sr.full_name AS staff_recommended_by_name,
          sup.full_name AS supervisor_recommended_by_name,
+         dec.full_name AS decided_by_name,
          (SELECT institution_name FROM institution_loan_settings WHERE id = true) AS institution_name
     FROM loans l
     JOIN users b ON b.id = l.borrower_id
     LEFT JOIN users sr ON sr.id = l.staff_recommended_by
     LEFT JOIN users sup ON sup.id = l.supervisor_recommended_by
+    LEFT JOIN users dec ON dec.id = l.decided_by
 `;
 
 const LATERAL_SCORE = `
@@ -677,6 +680,11 @@ function renderAgreement(
     { text: `Institution: ${institutionName}` },
     { text: `Borrower: ${loan.borrower_name}` },
     { text: '', gapBefore: 8 },
+    { text: 'PROCESSED & APPROVED BY', size: 10, bold: true },
+    { text: `Reviewed by (Regular Staff): ${loan.staff_recommended_by_name ?? 'N/A'}` },
+    { text: `Verified by (Supervisor): ${loan.supervisor_recommended_by_name ?? 'N/A'}` },
+    { text: `Approved by (Finance Manager): ${loan.decided_by_name ?? 'N/A'}` },
+    { text: '', gapBefore: 8 },
     { text: 'LOAN TERMS', size: 10, bold: true },
     { text: `Principal: ${money(loan.principal_cents)}` },
     { text: `Interest: flat ${(loan.rate_bps / 100).toFixed(2)}% of principal per ${loan.frequency.replace('ly', '')} period` },
@@ -763,8 +771,9 @@ export async function decide(actor: Actor, loanId: string, input: DecisionInput,
   // Bytes are rendered before the transaction: a file-system failure must not
   // leave an "approved" loan with no agreement.
   const settings = await getInstitutionLoanSettings();
+  const decider = await queryOne<{ full_name: string }>('SELECT full_name FROM users WHERE id = $1', [actor.id]);
   const pdf = renderAgreement(
-    { ...loan, rate_bps: rateBps, total_repayable_cents: totalRepayable },
+    { ...loan, rate_bps: rateBps, total_repayable_cents: totalRepayable, decided_by_name: decider?.full_name ?? null },
     schedule,
     decidedAt,
     settings.institutionName,
