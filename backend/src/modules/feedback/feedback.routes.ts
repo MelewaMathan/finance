@@ -42,7 +42,7 @@ feedbackRouter.get('/feedback', requireAuth, validate(listQuerySchema, 'query'),
   res.json(result);
 });
 
-feedbackRouter.post('/feedback', requireAuth, validate(createFeedbackSchema), async (req, res) => {
+feedbackRouter.post('/feedback', requireAuth, requireRole('borrower'), validate(createFeedbackSchema), async (req, res) => {
   const body = req.body as z.infer<typeof createFeedbackSchema>;
   const item = await createFeedback(req.user!, body, req);
   res.status(201).json({ item });

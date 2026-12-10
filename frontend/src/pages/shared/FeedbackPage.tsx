@@ -16,6 +16,7 @@ import {
 
 export function FeedbackPage() {
   const { user } = useAuth();
+  const isBorrower = user?.role === 'borrower';
   const canManage = user?.role === 'staff' || user?.role === 'admin';
 
   const [items, setItems] = useState<FeedbackItem[] | null>(null);
@@ -92,7 +93,7 @@ export function FeedbackPage() {
         title="Feedback"
         subtitle={
           canManage
-            ? 'Share your feedback or review and respond to feedback submitted across the platform.'
+            ? 'Review and respond to feedback submitted by borrowers.'
             : 'Share your experience, report an issue, or suggest improvements. Staff and admins review every submission.'
         }
       />
@@ -114,8 +115,9 @@ export function FeedbackPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card title="Submit feedback" description="Available to all borrowers, staff, and administrators.">
+      <div className={isBorrower ? 'grid gap-6 lg:grid-cols-3' : 'space-y-4'}>
+        {isBorrower ? (
+        <Card title="Submit feedback" description="Share your experience with our team.">
           <form className="space-y-4" onSubmit={onSubmit}>
             {submitError ? <Alert>{submitError}</Alert> : null}
             {submitNotice ? <Alert tone="info">{submitNotice}</Alert> : null}
@@ -185,8 +187,9 @@ export function FeedbackPage() {
             </button>
           </form>
         </Card>
+        ) : null}
 
-        <div className="space-y-4 lg:col-span-2">
+        <div className={isBorrower ? 'space-y-4 lg:col-span-2' : 'space-y-4'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-slate-900">
               {canManage ? 'All user feedback' : 'My submitted feedback'}
