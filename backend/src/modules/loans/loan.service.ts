@@ -667,6 +667,7 @@ function renderAgreement(
   schedule: ScheduleRow[],
   decidedAt: Date,
   institutionName: string,
+  includeStaff = true,
 ): Buffer {
   const money = (cents: number) => `KES ${(cents / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })}`;
   const guarantor = loan.guarantor_name_enc ? decryptField(loan.guarantor_name_enc) : null;
@@ -679,11 +680,15 @@ function renderAgreement(
     { text: 'PARTIES', size: 10, bold: true },
     { text: `Institution: ${institutionName}` },
     { text: `Borrower: ${loan.borrower_name}` },
-    { text: '', gapBefore: 8 },
-    { text: 'PROCESSED & APPROVED BY', size: 10, bold: true },
-    { text: `Reviewed by (Regular Staff): ${loan.staff_recommended_by_name ?? 'N/A'}` },
-    { text: `Verified by (Supervisor): ${loan.supervisor_recommended_by_name ?? 'N/A'}` },
-    { text: `Approved by (Finance Manager): ${loan.decided_by_name ?? 'N/A'}` },
+    ...(includeStaff
+      ? [
+          { text: '', gapBefore: 8 },
+          { text: 'PROCESSED & APPROVED BY', size: 10, bold: true },
+          { text: `Reviewed by (Regular Staff): ${loan.staff_recommended_by_name ?? 'N/A'}` },
+          { text: `Verified by (Supervisor): ${loan.supervisor_recommended_by_name ?? 'N/A'}` },
+          { text: `Approved by (Finance Manager): ${loan.decided_by_name ?? 'N/A'}` },
+        ]
+      : []),
     { text: '', gapBefore: 8 },
     { text: 'LOAN TERMS', size: 10, bold: true },
     { text: `Principal: ${money(loan.principal_cents)}` },
@@ -1013,14 +1018,14 @@ export async function getAgreementFile(actor: Actor, loanId: string, req: Reques
     }));
 
     const settings = await getInstitutionLoanSettings();
-    const regenerated = renderAgreement(
-      loan,
-      schedule,
-      loan.decided_at ? new Date(loan.decided_at) : new Date(loan.created_at),
-      settings.institutionName,
-    );
+    const issuedAt = loan.decided_at ? new Date(loan.decided_at) : new Date(loan.created_at);
+    let regenerated = renderAgreement(loan, schedule, issuedAt, settings.institutionName, true);
     if (sha256Hex(regenerated) !== doc.sha256) {
-      throw notFound('Agreement document is missing');
+      const legacy = renderAgreement(loan, schedule, issuedAt, settings.institutionName, false);
+      if (sha256Hex(legacy) !== doc.sha256) {
+        throw notFound('Agreement document is missing');
+      }
+      regenerated = legacy;
     }
     fs.mkdirSync(path.dirname(absolute), { recursive: true });
     fs.writeFileSync(absolute, regenerated);

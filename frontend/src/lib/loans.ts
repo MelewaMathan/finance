@@ -417,7 +417,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export async function downloadStatement(loanId: string, ref: string, format: 'pdf' | 'csv'): Promise<void> {
