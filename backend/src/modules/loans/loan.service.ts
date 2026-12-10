@@ -1019,16 +1019,22 @@ export async function getAgreementFile(actor: Actor, loanId: string, req: Reques
 
     const settings = await getInstitutionLoanSettings();
     const issuedAt = loan.decided_at ? new Date(loan.decided_at) : new Date(loan.created_at);
-    let regenerated = renderAgreement(loan, schedule, issuedAt, settings.institutionName, true);
-    if (sha256Hex(regenerated) !== doc.sha256) {
+    const withStaff = renderAgreement(loan, schedule, issuedAt, settings.institutionName, true);
+    const withStaffSha = sha256Hex(withStaff);
+    if (withStaffSha !== doc.sha256) {
       const legacy = renderAgreement(loan, schedule, issuedAt, settings.institutionName, false);
       if (sha256Hex(legacy) !== doc.sha256) {
         throw notFound('Agreement document is missing');
       }
-      regenerated = legacy;
+      // Authentic pre-update agreement: upgrade it to include the three processing staff names.
+      await withTransaction(async (client) => {
+        await client.query('UPDATE documents SET sha256 = $2 WHERE id = $1', [loan.agreement_doc_id, withStaffSha]);
+        await client.query('UPDATE loans SET agreement_sha256 = $2 WHERE id = $1', [loanId, withStaffSha]);
+      });
+      doc.sha256 = withStaffSha;
     }
     fs.mkdirSync(path.dirname(absolute), { recursive: true });
-    fs.writeFileSync(absolute, regenerated);
+    fs.writeFileSync(absolute, withStaff);
   }
 
   // Hash the bytes we are about to send, not just the hash we recorded when the
