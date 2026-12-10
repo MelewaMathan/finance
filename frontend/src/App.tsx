@@ -144,6 +144,30 @@ export default function App() {
           }
         />
         <Route
+          path="/staff/pending-loans"
+          element={
+            <RequireRole role="staff">
+              <ApplicationsPage presetStatus="pending" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/staff/approved-loans"
+          element={
+            <RequireRole role="staff">
+              <ApplicationsPage presetStatus="approved" />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/staff/rejected-loans"
+          element={
+            <RequireRole role="staff">
+              <ApplicationsPage presetStatus="rejected" />
+            </RequireRole>
+          }
+        />
+        <Route
           path="/staff/loans/:id"
           element={
             <RequireRole role="staff">

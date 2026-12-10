@@ -11,7 +11,7 @@ import { BorrowerHeaderSearch } from './BorrowerHeaderSearch';
  * mobile. Navigation is derived from the authenticated role, so a borrower
  * never sees the staff or admin destinations (the API enforces the same rule).
  */
-type IconName = 'home' | 'file' | 'cash' | 'shield' | 'clock' | 'check' | 'report' | 'user' | 'bell' | 'help' | 'question';
+type IconName = 'home' | 'file' | 'cash' | 'shield' | 'clock' | 'check' | 'close' | 'report' | 'user' | 'bell' | 'help' | 'question';
 
 const ICON_PATHS: Record<IconName, string> = {
   home: 'M3 10.5L12 3l9 7.5V21a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1v-10.5z',
@@ -20,6 +20,7 @@ const ICON_PATHS: Record<IconName, string> = {
   shield: 'M12 2l8 3.2v6.3c0 5.2-3.4 9.2-8 11.5-4.6-2.3-8-6.3-8-11.5V5.2L12 2z',
   clock: 'M12 3a9 9 0 100 18 9 9 0 000-18zm.75 4.5v5.1l3.6 2.1-.75 1.3-4.35-2.55V7.5h1.5z',
   check: 'M9 16.2l-3.5-3.5-1.4 1.4L9 19 20 8l-1.4-1.4z',
+  close: 'M18.3 5.71L12 12l6.3 6.29-1.41 1.42L10.59 13.4 4.29 19.71 2.88 18.3 9.17 12 2.88 5.71 4.29 4.29l6.3 6.3 6.3-6.3z',
   report: 'M5 3h14v18H5V3zm3 4h8v1.5H8V7zm0 4h8v1.5H8V11zm0 4h5v1.5H8V15z',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z',
   bell: 'M12 2a6 6 0 00-6 6v3.6L4 15v2h16v-2l-2-3.4V8a6 6 0 00-6-6zm0 20a2.5 2.5 0 002.45-2h-4.9A2.5 2.5 0 0012 22z',
@@ -42,6 +43,12 @@ interface NavItem {
   end?: boolean;
 }
 
+const STAFF_APPLICATION_STATUS_NAV: NavItem[] = [
+  { to: '/staff/pending-loans', label: 'Pending loans', icon: 'clock' },
+  { to: '/staff/approved-loans', label: 'Approved loans', icon: 'check' },
+  { to: '/staff/rejected-loans', label: 'Rejected loans', icon: 'close' },
+];
+
 const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
   borrower: [
     { to: '/borrower', label: 'Dashboard', icon: 'home', end: true },
@@ -52,6 +59,7 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
   staff: [
     { to: '/staff', label: 'Dashboard', icon: 'home', end: true },
     { to: '/staff/applications', label: 'Applications', icon: 'file' },
+    ...STAFF_APPLICATION_STATUS_NAV,
     { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
     { to: '/profile', label: 'My profile', icon: 'user' },
   ],
@@ -79,6 +87,7 @@ function navItemsForUser(user: { role: 'borrower' | 'staff' | 'admin'; staffTier
       return [
         { to: '/staff', label: 'Dashboard', icon: 'home', end: true },
         { to: '/staff/applications', label: 'Applications', icon: 'file' },
+        ...STAFF_APPLICATION_STATUS_NAV,
         { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
         { to: '/staff/fraud-reports', label: 'Fraud reports', icon: 'report' },
         { to: '/profile', label: 'My profile', icon: 'user' },

@@ -16,8 +16,34 @@ const TABS: Array<{ key: LoanStatus | 'all'; label: string }> = [
   { key: 'all', label: 'All' },
 ];
 
-/** Institution-wide staff application queue. */
-export function ApplicationsPage() {
+const PRESET_META: Record<'pending' | 'approved' | 'rejected', {
+  title: string;
+  subtitle: string;
+  emptyTitle: string;
+  emptyDescription: string;
+}> = {
+  pending: {
+    title: 'Pending loans',
+    subtitle: 'New borrower loan applications awaiting staff review.',
+    emptyTitle: 'No pending loans',
+    emptyDescription: 'New applications from borrowers will appear here.',
+  },
+  approved: {
+    title: 'Approved loans',
+    subtitle: 'Loans approved and ready for disbursement.',
+    emptyTitle: 'No approved loans',
+    emptyDescription: 'Loans approved through the review workflow will appear here.',
+  },
+  rejected: {
+    title: 'Rejected loans',
+    subtitle: 'Loan applications that were declined during review.',
+    emptyTitle: 'No rejected loans',
+    emptyDescription: 'Declined loan applications will appear here.',
+  },
+};
+
+/** Institution-wide staff application queue, optionally locked to a preset status. */
+export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 'approved' | 'rejected' } = {}) {
   const { user } = useAuth();
   const staffTier = user?.staffTier ?? 'regular';
   const defaultTab: LoanStatus =
@@ -26,12 +52,20 @@ export function ApplicationsPage() {
       : staffTier === 'finance_manager'
         ? 'manager_review'
         : 'pending';
-  const [tab, setTab] = useState<LoanStatus | 'all'>(defaultTab);
+  const [tab, setTab] = useState<LoanStatus | 'all'>(presetStatus ?? defaultTab);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setTab(presetStatus ?? defaultTab);
+    setPage(1);
+    setQuery('');
+  }, [presetStatus, defaultTab]);
+
+  const activeStatus = presetStatus ?? tab;
 
   const load = useCallback(
     async (silent = false) => {
@@ -41,7 +75,7 @@ export function ApplicationsPage() {
       }
       try {
         const res = await listLoans({
-          status: tab === 'all' ? undefined : tab,
+          status: activeStatus === 'all' ? undefined : activeStatus,
           q: query.trim() || undefined,
           page,
           pageSize: 50,
@@ -53,7 +87,7 @@ export function ApplicationsPage() {
         if (!silent) setError(cause instanceof Error ? cause.message : 'Could not load applications');
       }
     },
-    [tab, query, page],
+    [activeStatus, query, page],
   );
 
   useEffect(() => {
@@ -73,11 +107,17 @@ export function ApplicationsPage() {
     };
   }, [load]);
 
+  const presetMeta = presetStatus ? PRESET_META[presetStatus] : null;
+
   return (
     <div>
       <PageHeader
-        title="Applications"
-        subtitle={`Signed in as ${STAFF_TIER_LABEL[staffTier]}. Review applications in your queue and track multi-stage approvals.`}
+        title={presetMeta ? presetMeta.title : 'Applications'}
+        subtitle={
+          presetMeta
+            ? presetMeta.subtitle
+            : `Signed in as ${STAFF_TIER_LABEL[staffTier]}. Review applications in your queue and track multi-stage approvals.`
+        }
         actions={
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -87,25 +127,29 @@ export function ApplicationsPage() {
       />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Application status">
-          {TABS.map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={tab === item.key}
-              onClick={() => {
-                setTab(item.key);
-                setPage(1);
-              }}
-              className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                tab === item.key ? 'bg-ink-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        {!presetStatus ? (
+          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Application status">
+            {TABS.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.key}
+                onClick={() => {
+                  setTab(item.key);
+                  setPage(1);
+                }}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                  tab === item.key ? 'bg-ink-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div />
+        )}
         <div className="w-full sm:w-64">
           <TextInput
             value={query}
@@ -124,11 +168,13 @@ export function ApplicationsPage() {
 
       {loans && loans.length === 0 ? (
         <EmptyState
-          title={tab === 'all' ? 'No institution applications' : 'Nothing in this queue'}
+          title={presetMeta ? presetMeta.emptyTitle : tab === 'all' ? 'No institution applications' : 'Nothing in this queue'}
           description={
-            tab === 'pending'
-              ? 'New applications from borrowers will appear here.'
-              : 'Switch tabs to see loans in other states.'
+            presetMeta
+              ? presetMeta.emptyDescription
+              : tab === 'pending'
+                ? 'New applications from borrowers will appear here.'
+                : 'Switch tabs to see loans in other states.'
           }
         />
       ) : null}
