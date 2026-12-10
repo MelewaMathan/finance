@@ -220,7 +220,7 @@ export function FeedbackPage() {
               title="No feedback yet"
               description={
                 canManage
-                  ? 'Submitted feedback from borrowers, staff, and admins will appear here.'
+                  ? undefined
                   : 'Use the form on the left to share your first piece of feedback.'
               }
             />
