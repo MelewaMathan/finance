@@ -27,6 +27,7 @@ import { AccessRequestsPage } from './pages/admin/AccessRequestsPage';
 import { SetPasswordPage } from './pages/auth/SetPasswordPage';
 import { AdminsPage } from './pages/admin/AdminsPage';
 import { LoanSettingsPage } from './pages/admin/LoanSettingsPage';
+import { FeedbackPage } from './pages/shared/FeedbackPage';
 
 /** Blocks the app until the session is known; redirects anonymous users. */
 function RequireAuth({ children, allowPasswordChange = false }: { children: ReactNode; allowPasswordChange?: boolean }) {
@@ -264,6 +265,7 @@ export default function App() {
             </RequireRole>
           }
         />
+        <Route path="/feedback" element={<FeedbackPage />} />
       </Route>
 
       {/* Support & Public Information pages */}

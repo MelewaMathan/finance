@@ -55,6 +55,7 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
     { to: '/borrower/apply', label: 'Apply for a loan', icon: 'file' },
     { to: '/borrower/loans', label: 'My loans', icon: 'cash' },
     { to: '/profile', label: 'My profile', icon: 'user' },
+    { to: '/feedback', label: 'Feedback', icon: 'question' },
   ],
   staff: [
     { to: '/staff', label: 'Dashboard', icon: 'home', end: true },
@@ -62,6 +63,7 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
     ...STAFF_APPLICATION_STATUS_NAV,
     { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
     { to: '/profile', label: 'My profile', icon: 'user' },
+    { to: '/feedback', label: 'Feedback', icon: 'question' },
   ],
   admin: [
     { to: '/admin', label: 'Overview', icon: 'home', end: true },
@@ -72,6 +74,7 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
     { to: '/admin/audit', label: 'Audit log', icon: 'report' },
     { to: '/admin/timeline', label: 'Timeline', icon: 'clock' },
     { to: '/admin/integrity', label: 'Integrity checks', icon: 'check' },
+    { to: '/feedback', label: 'Feedback', icon: 'question' },
   ],
 };
 
@@ -81,6 +84,7 @@ function navItemsForUser(user: { role: 'borrower' | 'staff' | 'admin'; staffTier
       return [
         { to: '/staff/fraud-desk', label: 'Fraud Desk', icon: 'shield', end: true },
         { to: '/profile', label: 'My profile', icon: 'user' },
+        { to: '/feedback', label: 'Feedback', icon: 'question' },
       ];
     }
     if (user.staffTier === 'finance_manager') {
@@ -91,6 +95,7 @@ function navItemsForUser(user: { role: 'borrower' | 'staff' | 'admin'; staffTier
         { to: '/staff/fraud', label: 'Fraud alarms', icon: 'shield' },
         { to: '/staff/fraud-reports', label: 'Fraud reports', icon: 'report' },
         { to: '/profile', label: 'My profile', icon: 'user' },
+        { to: '/feedback', label: 'Feedback', icon: 'question' },
       ];
     }
   }

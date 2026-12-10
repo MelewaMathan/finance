@@ -20,6 +20,7 @@ import { fraudRouter } from './modules/fraud/fraud.routes';
 import { auditRouter } from './modules/audit/audit.routes';
 import { adminRouter } from './modules/admin/admin.routes';
 import { notificationsRouter } from './modules/notifications/notifications.routes';
+import { feedbackRouter } from './modules/feedback/feedback.routes';
 
 /**
  * Express application factory.
@@ -90,6 +91,7 @@ export function createApp(): express.Express {
   app.use('/api/v1', auditRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1', notificationsRouter);
+  app.use('/api/v1', feedbackRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
