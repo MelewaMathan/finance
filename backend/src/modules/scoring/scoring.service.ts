@@ -212,8 +212,7 @@ function heuristicFactors(features: Record<ScoreFeature, number>): ScoreFactor[]
       direction: weight > 0 ? ('risk' as const) : ('protective' as const),
     }))
     .filter((factor) => Math.abs(factor.impact) >= 0.02)
-    .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
-    .slice(0, 6);
+    .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
 }
 
 interface MlScoreResponse {
