@@ -214,7 +214,7 @@ export const RISK_LABEL: Record<RiskLevel, string> = {
 /** Human labels for the model's feature names. */
 export const FEATURE_LABEL: Record<string, string> = {
   principal_to_income: 'Principal vs income',
-  installment_to_income: 'Installment vs income',
+  installment_to_income: 'Monthly burden vs income',
   term_count: 'Number of periods',
   rate_bps: 'Interest rate',
   is_daily: 'Daily repayments',

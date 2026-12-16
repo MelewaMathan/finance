@@ -135,13 +135,14 @@ export async function buildFeatures(loan: ScoringLoan): Promise<Record<ScoreFeat
   );
 
   const incomeCents = Number(profile?.monthly_income_cents ?? 0);
-  const income = incomeCents > 0 ? incomeCents : loan.principal_cents;
   const installmentCents = loan.total_repayable_cents / Math.max(1, loan.term_count);
+  const periodsPerMonth = loan.frequency === 'daily' ? 30 : loan.frequency === 'weekly' ? 4 : 1;
+  const monthlyRepaymentCents = installmentCents * periodsPerMonth;
   const totalInstallments = Number(arrears?.total ?? 0);
 
   return {
-    principal_to_income: clamp(loan.principal_cents / income, 0, 20),
-    installment_to_income: clamp(installmentCents / income, 0, 5),
+    principal_to_income: incomeCents > 0 ? clamp(loan.principal_cents / incomeCents, 0, 20) : 5,
+    installment_to_income: incomeCents > 0 ? clamp(monthlyRepaymentCents / incomeCents, 0, 5) : 2,
     term_count: clamp(loan.term_count, 1, 365),
     rate_bps: clamp(loan.rate_bps, 0, 10_000),
     is_daily: loan.frequency === 'daily' ? 1 : 0,
@@ -191,11 +192,11 @@ export function heuristicProbability(features: Record<ScoreFeature, number>): nu
 /** Logit-space contributions, which is what the fallback can honestly explain. */
 function heuristicFactors(features: Record<ScoreFeature, number>): ScoreFactor[] {
   const terms: Array<[ScoreFeature, number]> = [
-    ['principal_to_income', (1.35 * clamp(features.principal_to_income, 0, 6)) / 2],
-    ['installment_to_income', 2.3 * clamp(features.installment_to_income, 0, 2)],
-    ['term_count', (0.55 * clamp(features.term_count - 12, 0, 60)) / 24],
-    ['is_daily', 0.35 * features.is_daily],
-    ['rate_bps', 0.28 * (features.rate_bps / 10_000) * 10],
+    ['principal_to_income', (1.35 * (clamp(features.principal_to_income, 0, 6) - 0.5)) / 2],
+    ['installment_to_income', 2.3 * (clamp(features.installment_to_income, 0, 2) - 0.3)],
+    ['term_count', features.term_count <= 12 ? -0.1 : (0.55 * clamp(features.term_count - 12, 0, 60)) / 24],
+    ['is_daily', features.is_daily >= 1 ? 0.35 : -0.1],
+    ['rate_bps', ((features.rate_bps - 1000) / 10_000) * 2.8],
     ['prior_settled', (-0.35 * clamp(features.prior_settled, 0, 5)) / 5],
     ['prior_defaults', 0.85 * clamp(features.prior_defaults, 0, 3)],
     ['arrears_ratio', 2.1 * features.arrears_ratio],
