@@ -147,8 +147,15 @@ export function LandingPage() {
       </header>
 
       {/* Hero Section */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-ink-900 to-brand-900 text-white">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-12 lg:items-center">
+      <section
+        className="relative overflow-hidden bg-slate-900 bg-cover bg-center text-white"
+        style={{ backgroundImage: "url('/loan.jpg')" }}
+      >
+        <div
+          className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-ink-900/75 to-brand-900/75"
+          aria-hidden="true"
+        />
+        <div className="relative z-10 mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7">
             <span className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/15 px-3.5 py-1 text-xs font-semibold text-brand-200">
               Trusted microfinance · Transparent & verified
