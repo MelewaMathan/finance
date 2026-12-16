@@ -130,6 +130,7 @@ export interface LoanDetail extends Omit<LoanSummary, 'score'> {
   staffReview?: ReviewStage | null;
   supervisorReview?: ReviewStage | null;
   identityVerifiedAt: string | null;
+  identityVerifiedBy?: { id: string; fullName: string | null } | null;
   agreement: { docId: string; sha256: string } | null;
   scoreSnapshotId: string | null;
   score: LoanScore | null;

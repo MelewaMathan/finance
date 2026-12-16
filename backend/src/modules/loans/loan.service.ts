@@ -72,6 +72,8 @@ interface LoanRecord {
   total_repayable_cents: number;
   status: LoanStatus;
   identity_verified_at: Date | null;
+  identity_verified_by: string | null;
+  identity_verified_by_name?: string | null;
   decided_at: Date | null;
   decision_note: string | null;
   decided_by_name?: string | null;
@@ -137,12 +139,14 @@ const LOAN_SELECT = `
          sr.full_name AS staff_recommended_by_name,
          sup.full_name AS supervisor_recommended_by_name,
          dec.full_name AS decided_by_name,
+         iv.full_name AS identity_verified_by_name,
          (SELECT institution_name FROM institution_loan_settings WHERE id = true) AS institution_name
     FROM loans l
     JOIN users b ON b.id = l.borrower_id
     LEFT JOIN users sr ON sr.id = l.staff_recommended_by
     LEFT JOIN users sup ON sup.id = l.supervisor_recommended_by
     LEFT JOIN users dec ON dec.id = l.decided_by
+    LEFT JOIN users iv ON iv.id = l.identity_verified_by
 `;
 
 const LATERAL_SCORE = `
@@ -555,6 +559,9 @@ export async function getLoan(actor: Actor, loanId: string) {
         }
       : null,
     identityVerifiedAt: loan.identity_verified_at,
+    identityVerifiedBy: loan.identity_verified_by
+      ? { id: loan.identity_verified_by, fullName: loan.identity_verified_by_name ?? null }
+      : null,
     agreement: loan.agreement_doc_id ? { docId: loan.agreement_doc_id, sha256: loan.agreement_sha256 } : null,
     scoreSnapshotId: loan.score_snapshot_id,
     score: await getLatestScore(loanId),
@@ -582,6 +589,11 @@ export async function verifyIdentity(actor: Actor, loanId: string, note: string 
 
   if (loan.status !== 'pending' && loan.status !== 'under_review') {
     throw conflict(`Cannot verify identity on a ${loan.status} loan`);
+  }
+  if (loan.identity_verified_by && loan.identity_verified_by !== actor.id) {
+    throw forbidden(
+      `This loan is already being handled by ${loan.identity_verified_by_name ?? 'another regular staff member'}`,
+    );
   }
 
   await query(
@@ -613,6 +625,16 @@ export async function submitStaffRecommendation(
 
   if (loan.status !== 'pending' && loan.status !== 'under_review') {
     throw conflict(`Cannot submit staff review on a ${loan.status} loan`);
+  }
+  if (loan.identity_verified_by && loan.identity_verified_by !== actor.id) {
+    throw forbidden(
+      `This loan is already being handled by ${loan.identity_verified_by_name ?? 'another regular staff member'}`,
+    );
+  }
+  if (loan.staff_recommended_by && loan.staff_recommended_by !== actor.id) {
+    throw forbidden(
+      `This loan has already been handled by ${loan.staff_recommended_by_name ?? 'another regular staff member'}`,
+    );
   }
   if (!loan.identity_verified_at) {
     throw conflict('Verify the borrower identity before submitting to the Supervisor');

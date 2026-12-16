@@ -230,9 +230,25 @@ export function LoanDetailPage() {
   const isStaff = user?.role === 'staff';
   const staffTier = user?.staffTier ?? 'regular';
   const isFraudOfficer = isStaff && staffTier === 'fraud_officer';
-  const canVerify = isStaff && staffTier === 'regular' && (loan.status === 'pending' || loan.status === 'under_review');
+  const handledByOtherRegularStaff =
+    isStaff && staffTier === 'regular'
+      ? loan.staffReview?.byId && loan.staffReview.byId !== user?.id
+        ? (loan.staffReview.byName ?? 'another regular staff member')
+        : loan.identityVerifiedBy?.id && loan.identityVerifiedBy.id !== user?.id
+          ? (loan.identityVerifiedBy.fullName ?? 'another regular staff member')
+          : null
+      : null;
+  const canVerify =
+    isStaff &&
+    staffTier === 'regular' &&
+    !handledByOtherRegularStaff &&
+    (loan.status === 'pending' || loan.status === 'under_review');
   const canStaffRecommend =
-    isStaff && staffTier === 'regular' && (loan.status === 'pending' || loan.status === 'under_review') && Boolean(loan.identityVerified);
+    isStaff &&
+    staffTier === 'regular' &&
+    !handledByOtherRegularStaff &&
+    (loan.status === 'pending' || loan.status === 'under_review') &&
+    Boolean(loan.identityVerified);
   const canSupervisorRecommend = isStaff && staffTier === 'supervisor' && loan.status === 'supervisor_review';
   const canDecide = isStaff && staffTier === 'finance_manager' && loan.status === 'manager_review';
   const canDisburse = isStaff && staffTier === 'finance_manager' && loan.status === 'approved';
@@ -541,6 +557,12 @@ export function LoanDetailPage() {
                 </div>
               </div>
             </Card>
+          ) : null}
+
+          {handledByOtherRegularStaff ? (
+            <Alert tone="info">
+              This loan has already been handled by <span className="font-semibold">{handledByOtherRegularStaff}</span> (Regular Staff). Only one regular staff member can process a loan.
+            </Alert>
           ) : null}
 
           {canVerify || canStaffRecommend || canSupervisorRecommend || canDecide || canDisburse ? (
