@@ -38,6 +38,20 @@ export const applyLoanSchema = z
         message: 'Collateral description is required for Short-Term and Long-Term loans',
       });
     }
+    if (!data.guarantorName || data.guarantorName.trim().length < 2) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['guarantorName'],
+        message: 'Guarantor name is required for Short-Term and Long-Term loans',
+      });
+    }
+    if (!data.guarantorPhone || !/^(\+?254|0)?[17]\d{8}$/.test(data.guarantorPhone.trim())) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['guarantorPhone'],
+        message: 'A valid Kenyan guarantor phone number is required for Short-Term and Long-Term loans',
+      });
+    }
     if (data.guarantorCredit === undefined) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

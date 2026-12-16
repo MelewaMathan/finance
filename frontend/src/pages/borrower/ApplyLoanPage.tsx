@@ -316,6 +316,14 @@ function LoanApplicationForm({
         setError(`Collateral description is required for ${product.name}s.`);
         return;
       }
+      if (guarantorName.trim().length < 2) {
+        setError(`Guarantor full name is required for ${product.name}s.`);
+        return;
+      }
+      if (!/^(\+?254|0)?[17]\d{8}$/.test(guarantorPhone.trim())) {
+        setError(`A valid Kenyan guarantor phone number is required for ${product.name}s.`);
+        return;
+      }
       const creditVal = Number(guarantorCredit);
       if (guarantorCredit.trim() === '' || !Number.isFinite(creditVal) || creditVal < 0 || creditVal > 100) {
         setError(`Guarantor credit (0–100) is required for ${product.name}s.`);
@@ -483,18 +491,28 @@ function LoanApplicationForm({
                   </Field>
                 </div>
 
-                <Field label="Guarantor name (optional)" htmlFor="guarantor">
+                <Field
+                  label={requiresSecurity ? 'Guarantor name' : 'Guarantor name (optional)'}
+                  htmlFor="guarantor"
+                  hint={requiresSecurity ? 'Required: full name of guarantor' : undefined}
+                >
                   <TextInput
                     id="guarantor"
+                    required={requiresSecurity}
                     value={guarantorName}
                     onChange={(event) => setGuarantorName(event.target.value)}
                   />
                 </Field>
 
-                <Field label="Guarantor phone (optional)" htmlFor="guarantorPhone" hint="Stored encrypted">
+                <Field
+                  label={requiresSecurity ? 'Guarantor phone' : 'Guarantor phone (optional)'}
+                  htmlFor="guarantorPhone"
+                  hint={requiresSecurity ? 'Required · stored encrypted' : 'Stored encrypted'}
+                >
                   <TextInput
                     id="guarantorPhone"
                     inputMode="tel"
+                    required={requiresSecurity}
                     value={guarantorPhone}
                     onChange={(event) => setGuarantorPhone(event.target.value)}
                     placeholder="0712 345 678"
