@@ -283,13 +283,25 @@ export function AppShell() {
 export function AuthLayout({
   children,
   headerRight,
+  backgroundImage,
 }: {
   children: ReactNode;
   headerRight?: ReactNode;
+  backgroundImage?: string;
 }) {
   return (
-    <div className="auth-layout flex flex-col">
-      <header className="flex items-center justify-between px-6 py-4">
+    <div
+      className={
+        backgroundImage
+          ? 'auth-layout relative flex flex-col bg-[length:100%_100%] bg-center bg-no-repeat'
+          : 'auth-layout flex flex-col'
+      }
+      style={backgroundImage ? { backgroundImage: `url('${backgroundImage}')` } : undefined}
+    >
+      {backgroundImage ? (
+        <div className="absolute inset-0 bg-slate-900/35" aria-hidden="true" />
+      ) : null}
+      <header className="relative z-10 flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3">
           <LogoMark className="h-9 w-9" />
           <div>
@@ -300,8 +312,8 @@ export function AuthLayout({
         </div>
         {headerRight ? <div>{headerRight}</div> : null}
       </header>
-      <main className="flex flex-1 items-center justify-center px-4 pb-12 pt-4">{children}</main>
-      <footer className="px-6 py-4 text-center text-xs text-brand-300">
+      <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-12 pt-4">{children}</main>
+      <footer className="relative z-10 px-6 py-4 text-center text-xs text-brand-300">
         <div className="mb-2 flex items-center justify-center gap-4 text-brand-200">
           <Link to="/help" className="hover:text-white underline">
             Help & Contact
