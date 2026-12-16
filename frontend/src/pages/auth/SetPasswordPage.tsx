@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../../components/AppShell';
 import { Alert, Field, TextInput } from '../../components/ui';
 import { api } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
+import { PASSWORD_RULE_HINT, useAuth, validateStrongPassword } from '../../lib/auth';
 import { messageOf } from '../../lib/errors';
 
 export function SetPasswordPage() {
@@ -17,6 +17,11 @@ export function SetPasswordPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
+    const passwordError = validateStrongPassword(newPassword);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setError('Passwords do not match');
       return;
@@ -44,13 +49,13 @@ export function SetPasswordPage() {
 
         <form className="mt-6 space-y-4" onSubmit={onSubmit}>
           {error ? <Alert>{error}</Alert> : null}
-          <Field label="New password" htmlFor="newPassword" hint="At least 10 characters, with a letter and a number.">
+          <Field label="New password" htmlFor="newPassword" hint={PASSWORD_RULE_HINT}>
             <TextInput
               id="newPassword"
               type="password"
               autoComplete="new-password"
               required
-              minLength={10}
+              minLength={8}
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
             />
@@ -61,7 +66,7 @@ export function SetPasswordPage() {
               type="password"
               autoComplete="new-password"
               required
-              minLength={10}
+              minLength={8}
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
             />

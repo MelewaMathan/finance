@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../../components/AppShell';
 import { Alert, Field, TextInput } from '../../components/ui';
-import { homeFor, useAuth } from '../../lib/auth';
+import { homeFor, PASSWORD_RULE_HINT, useAuth, validateStrongPassword } from '../../lib/auth';
 import { fieldErrors, messageOf } from '../../lib/errors';
 
 /**
@@ -38,6 +38,12 @@ export function RegisterPage() {
 
     if (!isStaffMode && !/^[^@\s]+@gmail\.com$/i.test(email.trim())) {
       setErrors({ email: 'Please enter a valid @gmail.com email address' });
+      return;
+    }
+
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      setErrors({ password: passwordError });
       return;
     }
 
@@ -187,13 +193,14 @@ export function RegisterPage() {
                 label="Password"
                 htmlFor="password"
                 error={errors.password}
-                hint="At least 10 characters, with a letter and a number."
+                hint={PASSWORD_RULE_HINT}
               >
                 <TextInput
                   id="password"
                   type="password"
                   autoComplete="new-password"
                   required
+                  minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />

@@ -34,10 +34,12 @@ const emailSchema = z
 
 const passwordSchema = z
   .string()
-  .min(10, 'use at least 10 characters')
+  .min(8, 'use at least 8 characters')
   .max(128)
-  .regex(/[A-Za-z]/, 'must contain a letter')
-  .regex(/\d/, 'must contain a number');
+  .regex(/[A-Z]/, 'must contain an uppercase letter')
+  .regex(/[a-z]/, 'must contain a lowercase letter')
+  .regex(/\d/, 'must contain a digit')
+  .regex(/[^A-Za-z0-9]/, 'must contain a special character');
 
 const registerSchema = z
   .object({
