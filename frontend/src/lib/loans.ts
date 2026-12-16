@@ -255,10 +255,11 @@ export async function updateAdminLoanSettings(
 }
 
 export async function listLoans(
-  params: { status?: LoanStatus; q?: string; page?: number; pageSize?: number } = {},
+  params: { status?: LoanStatus; myDecision?: 'approved' | 'rejected'; q?: string; page?: number; pageSize?: number } = {},
 ): Promise<LoanPage> {
   const search = new URLSearchParams();
   if (params.status) search.set('status', params.status);
+  if (params.myDecision) search.set('myDecision', params.myDecision);
   if (params.q) search.set('q', params.q);
   if (params.page) search.set('page', String(params.page));
   if (params.pageSize) search.set('pageSize', String(params.pageSize));

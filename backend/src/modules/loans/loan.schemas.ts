@@ -108,6 +108,7 @@ export const loanListQuery = paginationSchema.extend({
     ])
     .optional(),
   q: z.string().trim().max(80).optional(),
+  myDecision: z.enum(['approved', 'rejected']).optional(),
 });
 
 export type LoanListQuery = z.infer<typeof loanListQuery>;

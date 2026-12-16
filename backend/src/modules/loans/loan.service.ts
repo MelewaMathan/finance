@@ -381,7 +381,23 @@ export async function listLoans(actor: Actor, filters: LoanListQuery) {
     params.push(actor.id);
     conditions.push(`l.borrower_id = $${params.length}`);
   }
-  if (filters.status) {
+  if (actor.role === 'staff' && filters.myDecision) {
+    const recValue = filters.myDecision === 'approved' ? 'approve' : 'reject';
+    if (actor.staffTier === 'supervisor') {
+      params.push(actor.id, recValue);
+      conditions.push(`l.supervisor_recommended_by = $${params.length - 1} AND l.supervisor_recommendation = $${params.length}`);
+    } else if (actor.staffTier === 'finance_manager') {
+      params.push(actor.id);
+      if (filters.myDecision === 'approved') {
+        conditions.push(`(l.decided_by = $${params.length} OR l.decided_by IS NULL) AND l.status IN ('approved', 'disbursed', 'active', 'settled')`);
+      } else {
+        conditions.push(`(l.decided_by = $${params.length} OR l.decided_by IS NULL) AND l.status = 'rejected'`);
+      }
+    } else {
+      params.push(actor.id, recValue);
+      conditions.push(`l.staff_recommended_by = $${params.length - 1} AND l.staff_recommendation = $${params.length}`);
+    }
+  } else if (filters.status) {
     params.push(filters.status);
     conditions.push(`l.status = $${params.length}`);
   }

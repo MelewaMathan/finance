@@ -30,15 +30,15 @@ const PRESET_META: Record<'pending' | 'approved' | 'rejected', {
   },
   approved: {
     title: 'Approved loans',
-    subtitle: 'Loans approved and ready for disbursement.',
+    subtitle: 'Loans you approved at your review stage.',
     emptyTitle: 'No approved loans',
-    emptyDescription: 'Loans approved through the review workflow will appear here.',
+    emptyDescription: 'Loans you approve will remain here.',
   },
   rejected: {
     title: 'Rejected loans',
-    subtitle: 'Loan applications that were declined during review.',
+    subtitle: 'Loans you declined at your review stage.',
     emptyTitle: 'No rejected loans',
-    emptyDescription: 'Declined loan applications will appear here.',
+    emptyDescription: 'Loans you decline will remain here.',
   },
 };
 
@@ -76,8 +76,10 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
         setError(null);
       }
       try {
+        const isMyDecision = presetStatus === 'approved' || presetStatus === 'rejected';
         const res = await listLoans({
-          status: activeStatus === 'all' ? undefined : activeStatus,
+          status: isMyDecision ? undefined : activeStatus === 'all' ? undefined : activeStatus,
+          myDecision: isMyDecision ? presetStatus : undefined,
           q: query.trim() || undefined,
           page,
           pageSize: 50,
@@ -89,7 +91,7 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
         if (!silent) setError(cause instanceof Error ? cause.message : 'Could not load applications');
       }
     },
-    [activeStatus, query, page],
+    [activeStatus, presetStatus, query, page],
   );
 
   useEffect(() => {
@@ -234,7 +236,13 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
                       )}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge tone={STATUS_TONE[loan.status]}>{STATUS_LABEL[loan.status]}</Badge>
+                      {presetStatus === 'approved' ? (
+                        <Badge tone="success">Approved</Badge>
+                      ) : presetStatus === 'rejected' ? (
+                        <Badge tone="danger">Rejected</Badge>
+                      ) : (
+                        <Badge tone={STATUS_TONE[loan.status]}>{STATUS_LABEL[loan.status]}</Badge>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <Link to={`/staff/loans/${loan.id}`} className="text-sm font-semibold text-brand-700 hover:underline">
