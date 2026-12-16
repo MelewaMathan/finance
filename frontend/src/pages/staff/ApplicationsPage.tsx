@@ -52,7 +52,9 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
       : staffTier === 'finance_manager'
         ? 'manager_review'
         : 'pending';
-  const [tab, setTab] = useState<LoanStatus | 'all'>(presetStatus ?? defaultTab);
+  const resolvedPresetStatus: LoanStatus | undefined =
+    presetStatus === 'pending' ? defaultTab : presetStatus;
+  const [tab, setTab] = useState<LoanStatus | 'all'>(resolvedPresetStatus ?? defaultTab);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [loans, setLoans] = useState<LoanSummary[] | null>(null);
@@ -60,12 +62,12 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setTab(presetStatus ?? defaultTab);
+    setTab(resolvedPresetStatus ?? defaultTab);
     setPage(1);
     setQuery('');
-  }, [presetStatus, defaultTab]);
+  }, [resolvedPresetStatus, defaultTab]);
 
-  const activeStatus = presetStatus ?? tab;
+  const activeStatus = resolvedPresetStatus ?? tab;
 
   const load = useCallback(
     async (silent = false) => {
@@ -108,15 +110,22 @@ export function ApplicationsPage({ presetStatus }: { presetStatus?: 'pending' | 
   }, [load]);
 
   const presetMeta = presetStatus ? PRESET_META[presetStatus] : null;
+  const pendingSubtitleByTier: Record<string, string> = {
+    supervisor: 'Loans approved by Regular Staff awaiting your supervisor review.',
+    finance_manager: 'Loans approved by Supervisor awaiting your Finance Manager decision.',
+    regular: 'New borrower loan applications awaiting initial staff review.',
+  };
 
   return (
     <div>
       <PageHeader
         title={presetMeta ? presetMeta.title : 'Applications'}
         subtitle={
-          presetMeta
-            ? presetMeta.subtitle
-            : `Signed in as ${STAFF_TIER_LABEL[staffTier]}. Review applications in your queue and track multi-stage approvals.`
+          presetStatus === 'pending'
+            ? (pendingSubtitleByTier[staffTier] ?? presetMeta?.subtitle)
+            : presetMeta
+              ? presetMeta.subtitle
+              : `Signed in as ${STAFF_TIER_LABEL[staffTier]}. Review applications in your queue and track multi-stage approvals.`
         }
         actions={
           <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
