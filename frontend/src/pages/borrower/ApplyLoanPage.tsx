@@ -73,7 +73,7 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
     features: [
       'Tailored for merchants and seasonal business stock',
       'Flexible weekly or monthly installments',
-      'Informal business collateral accepted',
+      'Collateral & guarantor credit required',
       'Builds your repayment history',
     ],
   },
@@ -98,7 +98,7 @@ export const LOAN_PRODUCTS: Record<string, LoanProductConfig> = {
     features: [
       'Higher borrowing limits for growth investments',
       'Extended repayment schedules up to 24 installments',
-      'Guarantor and structured asset backing options',
+      'Collateral & guarantor credit required',
       'Transparent flat rates with digital contracts',
     ],
   },
@@ -270,6 +270,7 @@ function LoanApplicationForm({
   const [guarantorPhone, setGuarantorPhone] = useState('');
   const [guarantorCredit, setGuarantorCredit] = useState('');
 
+  const requiresSecurity = product.slug === 'short-term' || product.slug === 'long-term';
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -310,9 +311,22 @@ function LoanApplicationForm({
       return;
     }
 
+    if (requiresSecurity) {
+      if (collateralDesc.trim().length < 3) {
+        setError(`Collateral description is required for ${product.name}s.`);
+        return;
+      }
+      const creditVal = Number(guarantorCredit);
+      if (guarantorCredit.trim() === '' || !Number.isFinite(creditVal) || creditVal < 0 || creditVal > 100) {
+        setError(`Guarantor credit (0–100) is required for ${product.name}s.`);
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const loan = await applyLoan({
+        loanType: product.slug,
         principalCents,
         termCount: Number(termCount),
         frequency,
@@ -320,7 +334,7 @@ function LoanApplicationForm({
         collateralDesc: collateralDesc.trim() || undefined,
         guarantorName: guarantorName.trim() || undefined,
         guarantorPhone: guarantorPhone.trim() || undefined,
-        guarantorCredit: guarantorCredit ? Number(guarantorCredit) : undefined,
+        guarantorCredit: guarantorCredit !== '' ? Number(guarantorCredit) : undefined,
       });
       navigate(`/borrower/loans/${loan.id}`, { replace: true });
     } catch (cause) {
@@ -421,12 +435,17 @@ function LoanApplicationForm({
                   </Select>
                 </Field>
 
-                <Field label="Guarantor credit (optional)" htmlFor="guarantorCredit" hint="0–100, estimate if known">
+                <Field
+                  label={requiresSecurity ? 'Guarantor credit' : 'Guarantor credit (optional)'}
+                  htmlFor="guarantorCredit"
+                  hint={requiresSecurity ? 'Required: 0–100' : '0–100, estimate if known'}
+                >
                   <TextInput
                     id="guarantorCredit"
                     type="number"
                     min={0}
                     max={100}
+                    required={requiresSecurity}
                     value={guarantorCredit}
                     onChange={(event) => setGuarantorCredit(event.target.value)}
                   />
@@ -446,12 +465,17 @@ function LoanApplicationForm({
 
                 <div className="sm:col-span-2">
                   <Field
-                    label="Collateral (optional)"
+                    label={requiresSecurity ? 'Collateral' : 'Collateral (optional)'}
                     htmlFor="collateral"
-                    hint="Describe informal security, e.g. shop merchandise or equipment"
+                    hint={
+                      requiresSecurity
+                        ? 'Required: describe security, e.g. shop merchandise, equipment, or asset'
+                        : 'Describe informal security, e.g. shop merchandise or equipment'
+                    }
                   >
                     <TextInput
                       id="collateral"
+                      required={requiresSecurity}
                       value={collateralDesc}
                       onChange={(event) => setCollateralDesc(event.target.value)}
                       placeholder="e.g. Business stock or equipment valued at KES 50,000"

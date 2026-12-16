@@ -8,20 +8,44 @@ import { moneySchema, paginationSchema, uuidSchema } from '../../middleware/vali
  * status. Those are derived by the server, so a crafted request cannot
  * "apply" for a zero-interest loan.
  */
-export const applyLoanSchema = z.object({
-  principalCents: moneySchema.positive(),
-  termCount: z.coerce.number().int().min(1, 'term must be at least 1 period'),
-  frequency: z.enum(['daily', 'weekly', 'monthly']),
-  purpose: z.string().trim().min(5, 'describe the purpose (at least 5 characters)').max(240),
-  collateralDesc: z.string().trim().max(400).optional(),
-  guarantorName: z.string().trim().min(2).max(120).optional(),
-  guarantorPhone: z
-    .string()
-    .trim()
-    .regex(/^(\+?254|0)?[17]\d{8}$/, 'enter a Kenyan mobile number')
-    .optional(),
-  guarantorCredit: z.coerce.number().int().min(0).max(100).optional(),
-});
+export const applyLoanSchema = z
+  .object({
+    loanType: z.enum(['emergency', 'short-term', 'long-term']).optional(),
+    principalCents: moneySchema.positive(),
+    termCount: z.coerce.number().int().min(1, 'term must be at least 1 period'),
+    frequency: z.enum(['daily', 'weekly', 'monthly']),
+    purpose: z.string().trim().min(5, 'describe the purpose (at least 5 characters)').max(240),
+    collateralDesc: z.string().trim().max(400).optional(),
+    guarantorName: z.string().trim().min(2).max(120).optional(),
+    guarantorPhone: z
+      .string()
+      .trim()
+      .regex(/^(\+?254|0)?[17]\d{8}$/, 'enter a Kenyan mobile number')
+      .optional(),
+    guarantorCredit: z.coerce.number().int().min(0).max(100).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const requiresSecurity =
+      data.loanType === 'short-term' ||
+      data.loanType === 'long-term' ||
+      /^\[(Short-Term|Long-Term) Loan\]/i.test(data.purpose);
+    if (!requiresSecurity) return;
+
+    if (!data.collateralDesc || data.collateralDesc.trim().length < 3) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['collateralDesc'],
+        message: 'Collateral description is required for Short-Term and Long-Term loans',
+      });
+    }
+    if (data.guarantorCredit === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['guarantorCredit'],
+        message: 'Guarantor credit (0-100) is required for Short-Term and Long-Term loans',
+      });
+    }
+  });
 
 export type ApplyLoanInput = z.infer<typeof applyLoanSchema>;
 

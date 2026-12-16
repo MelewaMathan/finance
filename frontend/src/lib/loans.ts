@@ -272,6 +272,7 @@ export async function getLoan(loanId: string): Promise<LoanDetail> {
 }
 
 export interface ApplyLoanPayload {
+  loanType?: 'emergency' | 'short-term' | 'long-term';
   principalCents: number;
   termCount: number;
   frequency: Frequency;
