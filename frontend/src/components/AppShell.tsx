@@ -293,7 +293,7 @@ export function AuthLayout({
     <div
       className={
         backgroundImage
-          ? 'auth-layout relative flex flex-col bg-[length:100%_100%] bg-center bg-no-repeat'
+          ? 'min-h-[100dvh] relative flex flex-col bg-[length:100%_100%] bg-center bg-no-repeat'
           : 'auth-layout flex flex-col'
       }
       style={backgroundImage ? { backgroundImage: `url('${backgroundImage}')` } : undefined}
@@ -302,14 +302,14 @@ export function AuthLayout({
         <div className="absolute inset-0 bg-slate-900/35" aria-hidden="true" />
       ) : null}
       <header className="relative z-10 flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-3">
+        <Link to="/" className="flex items-center gap-3 hover:opacity-90 transition">
           <LogoMark className="h-9 w-9" />
           <div>
             {/* White / light-green text on the dark gradient — contrast > 7:1 */}
             <p className="text-sm font-semibold text-white">SecureMicrofinance</p>
             <p className="text-xs text-brand-200">Blockchain-verified microfinance</p>
           </div>
-        </div>
+        </Link>
         {headerRight ? <div>{headerRight}</div> : null}
       </header>
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-12 pt-4">{children}</main>
