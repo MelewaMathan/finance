@@ -18,9 +18,6 @@ export function ProfilePage() {
   const [nationalId, setNationalId] = useState('');
   const [phone, setPhone] = useState('');
   const [kraPin, setKraPin] = useState('');
-  const [clearNationalId, setClearNationalId] = useState(false);
-  const [clearPhone, setClearPhone] = useState(false);
-  const [clearKraPin, setClearKraPin] = useState(false);
   const [occupation, setOccupation] = useState('');
   const [income, setIncome] = useState('');
   const [occupationChanged, setOccupationChanged] = useState(false);
@@ -37,9 +34,6 @@ export function ProfilePage() {
     setFullName(profile.fullName ?? user?.fullName ?? '');
     setOccupation(profile.occupation ?? '');
     setIncome(profile.monthlyIncomeCents ? String(profile.monthlyIncomeCents / 100) : '');
-    setClearNationalId(false);
-    setClearPhone(false);
-    setClearKraPin(false);
     setFullNameChanged(false);
     setOccupationChanged(false);
     setIncomeChanged(false);
@@ -63,12 +57,9 @@ export function ProfilePage() {
       }
       body.fullName = fullName.trim();
     }
-    if (clearNationalId) body.nationalId = '';
-    else if (nationalId.trim()) body.nationalId = nationalId.trim();
-    if (clearPhone) body.phone = '';
-    else if (phone.trim()) body.phone = phone.trim();
-    if (clearKraPin) body.kraPin = '';
-    else if (kraPin.trim()) {
+    if (nationalId.trim()) body.nationalId = nationalId.trim();
+    if (phone.trim()) body.phone = phone.trim();
+    if (kraPin.trim()) {
       const normalizedKraPin = kraPin.trim().toUpperCase();
       if (!/^A\d{9}[A-Z]$/.test(normalizedKraPin)) {
         setBusy(false);
@@ -189,26 +180,10 @@ export function ProfilePage() {
                   <TextInput
                     id="nationalId"
                     value={nationalId}
-                    onChange={(event) => {
-                      setNationalId(event.target.value);
-                      setClearNationalId(false);
-                    }}
-                    disabled={clearNationalId}
+                    onChange={(event) => setNationalId(event.target.value)}
                     placeholder="Enter to update"
                     autoComplete="off"
                   />
-                  {profile?.nationalIdMasked ? (
-                    <button
-                      type="button"
-                      className="mt-1 text-xs font-medium text-rose-700 hover:underline"
-                      onClick={() => {
-                        setClearNationalId((current) => !current);
-                        setNationalId('');
-                      }}
-                    >
-                      {clearNationalId ? 'Keep stored national ID' : 'Remove stored national ID'}
-                    </button>
-                  ) : null}
                 </Field>
 
                 <Field
@@ -220,37 +195,17 @@ export function ProfilePage() {
                   <TextInput
                     id="phone"
                     value={phone}
-                    onChange={(event) => {
-                      setPhone(event.target.value);
-                      setClearPhone(false);
-                    }}
-                    disabled={clearPhone}
+                    onChange={(event) => setPhone(event.target.value)}
                     placeholder="0712 345 678"
                     inputMode="tel"
                   />
-                  {profile?.phoneMasked ? (
-                    <button
-                      type="button"
-                      className="mt-1 text-xs font-medium text-rose-700 hover:underline"
-                      onClick={() => {
-                        setClearPhone((current) => !current);
-                        setPhone('');
-                      }}
-                    >
-                      {clearPhone ? 'Keep stored phone number' : 'Remove stored phone number'}
-                    </button>
-                  ) : null}
                 </Field>
 
                 <Field label="KRA PIN" htmlFor="kraPin" error={errors.kraPin}>
                   <TextInput
                     id="kraPin"
                     value={kraPin}
-                    onChange={(event) => {
-                      setKraPin(event.target.value.toUpperCase());
-                      setClearKraPin(false);
-                    }}
-                    disabled={clearKraPin}
+                    onChange={(event) => setKraPin(event.target.value.toUpperCase())}
                     placeholder="A123456789Z"
                     autoComplete="off"
                     maxLength={11}
@@ -260,18 +215,6 @@ export function ProfilePage() {
                     Your Kenya Revenue Authority PIN.{' '}
                     {profile?.kraPinStored ? `Stored: ${profile.kraPinMasked}` : 'Not stored yet'}
                   </p>
-                  {profile?.kraPinStored ? (
-                    <button
-                      type="button"
-                      className="mt-1 text-xs font-medium text-rose-700 hover:underline"
-                      onClick={() => {
-                        setClearKraPin((current) => !current);
-                        setKraPin('');
-                      }}
-                    >
-                      {clearKraPin ? 'Keep stored KRA PIN' : 'Remove stored KRA PIN'}
-                    </button>
-                  ) : null}
                 </Field>
 
                 <Field label="Occupation" htmlFor="occupation" error={errors.occupation}>
