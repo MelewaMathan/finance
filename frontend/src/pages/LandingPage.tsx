@@ -148,22 +148,22 @@ export function LandingPage() {
 
       {/* Hero Section */}
       <section
-        className="relative overflow-hidden bg-slate-900 bg-[length:100%_100%] bg-center bg-no-repeat text-white"
+        className="relative overflow-hidden bg-slate-100 bg-[length:100%_100%] bg-center bg-no-repeat text-blue-950"
         style={{ backgroundImage: "url('/loan.jpg')" }}
       >
         <div
-          className="absolute inset-0 bg-gradient-to-r from-slate-900/70 via-slate-900/40 to-slate-900/20"
+          className="absolute inset-0 bg-gradient-to-r from-white/70 via-white/40 to-white/25"
           aria-hidden="true"
         />
         <div className="relative z-10 mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7">
-            <span className="inline-flex items-center gap-2 rounded-full border border-brand-400/30 bg-brand-500/15 px-3.5 py-1 text-xs font-semibold text-brand-200">
+            <span className="inline-flex items-center gap-2 rounded-full border border-blue-700/30 bg-white/80 px-3.5 py-1 text-xs font-semibold text-blue-900">
               Trusted microfinance · Transparent & verified
             </span>
-            <h1 className="mt-5 text-3xl font-bold tracking-tight text-white sm:text-5xl sm:leading-tight">
+            <h1 className="mt-5 text-3xl font-bold tracking-tight text-blue-950 sm:text-5xl sm:leading-tight">
               Simple, fair financing built to help you move forward.
             </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
+            <p className="mt-4 max-w-xl text-base font-medium leading-relaxed text-blue-900 sm:text-lg">
               Whether you need quick emergency support, working capital for your business, or a
               long-term growth loan, SecureMicrofinance gives you clear terms, fast reviews, and
               verifiable receipts every step of the way.
@@ -172,30 +172,30 @@ export function LandingPage() {
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-brand-900/30 hover:bg-brand-400 transition"
+                className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-6 py-3.5 text-base font-semibold text-white shadow-lg shadow-blue-900/25 hover:bg-blue-800 transition"
               >
                 Apply with us today
                 <span aria-hidden="true">→</span>
               </Link>
               <Link
                 to="/faqs"
-                className="inline-flex items-center rounded-xl border border-white/20 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white hover:bg-white/15 transition"
+                className="inline-flex items-center rounded-xl border border-blue-800/30 bg-white/80 px-5 py-3.5 text-sm font-semibold text-blue-900 hover:bg-white transition"
               >
                 Read FAQs
               </Link>
             </div>
 
-            <div className="mt-8 flex flex-wrap gap-6 text-xs text-slate-300">
+            <div className="mt-8 flex flex-wrap gap-6 text-xs font-semibold text-blue-950">
               <span className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-400" />
+                <span className="h-2 w-2 rounded-full bg-blue-700" />
                 Clear flat interest rates
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-400" />
+                <span className="h-2 w-2 rounded-full bg-blue-700" />
                 Encrypted customer profiles
               </span>
               <span className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-brand-400" />
+                <span className="h-2 w-2 rounded-full bg-blue-700" />
                 Blockchain-anchored receipts
               </span>
             </div>
@@ -203,44 +203,44 @@ export function LandingPage() {
 
           {/* Friendly 3-Step Card */}
           <div className="lg:col-span-5">
-            <div className="rounded-3xl border border-white/10 bg-white/10 p-6 backdrop-blur-md shadow-2xl">
-              <p className="text-xs font-semibold uppercase tracking-wider text-brand-300">
+            <div className="rounded-3xl border border-blue-200/80 bg-white/75 p-6 backdrop-blur-md shadow-2xl">
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-700">
                 How it works
               </p>
-              <h2 className="mt-1 text-lg font-semibold text-white">
+              <h2 className="mt-1 text-lg font-semibold text-blue-950">
                 Get started in 3 easy steps
               </h2>
 
               <ol className="mt-5 space-y-4">
                 <li className="flex gap-3.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                     1
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-white">Sign in or create an account</p>
-                    <p className="mt-0.5 text-xs text-slate-300">
+                    <p className="text-sm font-semibold text-blue-950">Sign in or create an account</p>
+                    <p className="mt-0.5 text-xs text-blue-900">
                       Tap <strong>Apply with us today</strong> to access your secure borrower portal.
                     </p>
                   </div>
                 </li>
                 <li className="flex gap-3.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                     2
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-white">Choose your loan plan</p>
-                    <p className="mt-0.5 text-xs text-slate-300">
+                    <p className="text-sm font-semibold text-blue-950">Choose your loan plan</p>
+                    <p className="mt-0.5 text-xs text-blue-900">
                       Pick Emergency, Short-Term, or Long-Term financing with instant schedule previews.
                     </p>
                   </div>
                 </li>
                 <li className="flex gap-3.5">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-xs font-bold text-white">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                     3
                   </span>
                   <div>
-                    <p className="text-sm font-semibold text-white">Receive funds & track repayments</p>
-                    <p className="mt-0.5 text-xs text-slate-300">
+                    <p className="text-sm font-semibold text-blue-950">Receive funds & track repayments</p>
+                    <p className="mt-0.5 text-xs text-blue-900">
                       Download your sealed agreement and track every payment in real time.
                     </p>
                   </div>
@@ -249,7 +249,7 @@ export function LandingPage() {
 
               <Link
                 to="/login"
-                className="mt-6 block w-full rounded-xl bg-white px-4 py-3 text-center text-sm font-semibold text-slate-900 hover:bg-slate-100 transition"
+                className="mt-6 block w-full rounded-xl bg-blue-700 px-4 py-3 text-center text-sm font-semibold text-white hover:bg-blue-800 transition"
               >
                 Apply with us today →
               </Link>
