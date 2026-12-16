@@ -4,7 +4,7 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import { clientIp, userAgent } from '../../middleware/requestContext';
 import { getInstitutionLoanSettings, updateInstitutionLoanSettings } from './loanSettings.service';
-import { createAdminUser, listAdmins, reactivateAdmin, suspendAdmin } from './admin.service';
+import { listAdmins, reactivateAdmin, suspendAdmin } from './admin.service';
 import { DEFAULT_STAFF_INVITE_CODES } from '../auth/auth.service';
 
 /**
@@ -15,15 +15,6 @@ export const adminRouter = Router();
 
 // All routes in this file require admin role.
 adminRouter.use(requireAuth, requireRole('admin'));
-
-const createAdminSchema = z.object({
-  fullName: z.string().trim().min(2).max(120),
-  email: z
-    .string()
-    .trim()
-    .max(254)
-    .regex(/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/, 'must be a valid email address'),
-});
 
 const statusActionSchema = z.object({
   action: z.enum(['suspend', 'reactivate']),
@@ -81,25 +72,10 @@ adminRouter.get('/users', async (_req, res) => {
   });
 });
 
-/**
- * Create a new admin account.
- * Returns the temporary password once — store it somewhere safe
- * before closing the response.
- */
-adminRouter.post('/users', validate(createAdminSchema), async (req, res) => {
-  const body = req.body as z.infer<typeof createAdminSchema>;
-  const result = await createAdminUser(req.user!.id, body, {
-    ip: clientIp(req),
-    userAgent: userAgent(req),
-    requestId: req.requestId,
-  });
-  res.status(201).json({
-    userId: result.userId,
-    // The plain-text password is returned ONLY on creation and never stored.
-    temporaryPassword: result.temporaryPassword,
-    message:
-      'Admin account created. Share the temporary password with the new admin. ' +
-      'They will be forced to change it on first login.',
+/** Creating additional admin accounts is disabled — only one admin is permitted. */
+adminRouter.post('/users', (_req, res) => {
+  res.status(403).json({
+    error: { code: 'FORBIDDEN', message: 'Only one administrator account is permitted in this system.' },
   });
 });
 

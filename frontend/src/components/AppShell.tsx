@@ -67,7 +67,6 @@ const NAV_BY_ROLE: Record<'borrower' | 'staff' | 'admin', NavItem[]> = {
   ],
   admin: [
     { to: '/admin', label: 'Overview', icon: 'home', end: true },
-    { to: '/admin/admins', label: 'Admins', icon: 'user' },
     { to: '/admin/loan-settings', label: 'Loan settings', icon: 'check' },
     { to: '/admin/access-requests', label: 'Access requests', icon: 'shield' },
     { to: '/admin/fraud-reports', label: 'Fraud reports', icon: 'shield' },
