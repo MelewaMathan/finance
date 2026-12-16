@@ -148,11 +148,11 @@ export function LandingPage() {
 
       {/* Hero Section */}
       <section
-        className="relative overflow-hidden bg-slate-900 bg-cover bg-center text-white"
+        className="relative overflow-hidden bg-slate-900 bg-[length:100%_100%] bg-center bg-no-repeat text-white"
         style={{ backgroundImage: "url('/loan.jpg')" }}
       >
         <div
-          className="absolute inset-0 bg-gradient-to-br from-slate-900/80 via-ink-900/75 to-brand-900/75"
+          className="absolute inset-0 bg-gradient-to-r from-slate-900/70 via-slate-900/40 to-slate-900/20"
           aria-hidden="true"
         />
         <div className="relative z-10 mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 sm:py-24 lg:grid-cols-12 lg:items-center">
